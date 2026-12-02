@@ -45,6 +45,12 @@ function _build_duals(tag, u, u̇)
 end
 
 function _build_duals(tag, u::PVector, u̇::PVector)
+  if partition(axes(u,1)) !== partition(axes(u̇,1))
+    # Move u to the layout of u̇ (owned values, by global id); ghosts are set by consistent! below
+    _u = similar(u̇,eltype(u))
+    copyto!(_u,u)
+    u = _u
+  end
   ids = u̇.index_partition
   v = map((x,y)->_build_duals(tag,x,y), local_views(u), local_views(u̇))
   u_dual = PVector(v,ids)
