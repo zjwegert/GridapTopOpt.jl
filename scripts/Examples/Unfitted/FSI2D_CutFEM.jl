@@ -256,12 +256,12 @@ function main(model,geo_params;ls=LUSolver(),hilb_ls=LUSolver())
   ## Hilbertian extension-regularisation problems
   alpha = 4
   _α(hₕ) = (alpha*hₕ)^2
-  a_hilb(p,q) =∫((_α ∘ hₕ)*∇(p)⋅∇(q) + p*q)dΩ_act;
+  a_hilb(p,q) =∫((_α(hmin))*∇(p)⋅∇(q) + p*q)dΩ_act;
   vel_ext = VelocityExtension(a_hilb,U_reg,V_reg;ls=hilb_ls)
 
   ## Optimiser
-  optimiser = AugmentedLagrangian(pcf,ls_evo,vel_ext,φh;maxiter=300,
-    γ=γ_evo,verbose=true,constraint_names=[:Vol],Λ_update_tol = 0.01vf)
+  optimiser = NullSpace(pcf,ls_evo,vel_ext,φh; constraint_types=[:inequality],dt=0.05,
+    verbose=true,constraint_names=[:Vol])
   for (it,(uh,ph,dh),φh) in optimiser
     if iszero(it % iter_mod)
       writevtk(Ω_act,files_path*"Omega_act_$it",

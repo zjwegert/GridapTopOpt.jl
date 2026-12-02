@@ -109,7 +109,7 @@ function reinit!(s::StabilisedReinitialiser,φh,cache)
 end
 
 function reinit!(s::StabilisedReinitialiser,φ::AbstractVector,args...)
-  φh = FEFunction(get_ls_space(s),φ)
+  φh = FEFunction(s.space,φ)
   reinit!(s,φh,args...)
 end
 
@@ -197,6 +197,24 @@ function reinit!(s::MultiStageStabilisedReinitialiser,φh,caches)
     wrapped_cache = (wrapped_cache...,cache)
   end
   return get_free_dof_values(φh),wrapped_cache
+end
+
+function reinit!(s::MultiStageStabilisedReinitialiser,φ::AbstractVector)
+  wrapped_cache = ()
+  for stage in s.stages
+    _, cache = reinit!(stage,φ)
+    wrapped_cache = (wrapped_cache...,cache)
+  end
+  return φ,wrapped_cache
+end
+
+function reinit!(s::MultiStageStabilisedReinitialiser,φ::AbstractVector,caches)
+  wrapped_cache = ()
+  for (stage,cache) in zip(s.stages,caches)
+    _, cache = reinit!(stage,φ,cache)
+    wrapped_cache = (wrapped_cache...,cache)
+  end
+  return φ,wrapped_cache
 end
 
 ## Helpers

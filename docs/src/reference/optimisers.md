@@ -21,6 +21,41 @@ Modules = [GridapTopOpt]
 Pages = ["Optimisers/OrthogonalisationMaps.jl"]
 ```
 
+## Null space method
+The null space method follows the gradient flow ``\dot{x} = -\alpha_J\xi_J(x) - \alpha_C\xi_C(x)`` where ``\xi_J`` is a
+null space step that decreases the objective without increasing the (active) constraints, and ``\xi_C`` is a
+Gauss-Newton step that removes constraint violation. Equality and inequality constraints are supported.
+`NullSpace` is used with level-set methods in the same way as the other optimisers (the constraints are specified
+using the keyword `constraint_types`), while `EuclideanNullSpace` and `nullspace_solve` solve finite
+dimensional problems in ``\mathbb{R}^n``.
+
+The steps ``\xi_J`` and ``\xi_C`` are computed from the Gram matrix of the (regularised) constraint gradients using
+only sparse matrix-vector products and dot products. No dense matrix with one column per degree of freedom is
+formed, so the method can be used in parallel.
+
+```julia
+# Level-set method with an inequality constraint
+optimiser = NullSpace(pcfs,ls_evo,vel_ext,φh;constraint_types=[:inequality],constraint_names=[:Vol])
+for (it,uh,φh) in optimiser
+  ...
+end
+
+# Finite dimensional problem: min x₁² + (x₂+3)² s.t. -x₁² + x₂ ≤ 0 and -x₁ - x₂ - 2 ≤ 0
+res = nullspace_solve(x -> x[1]^2 + (x[2]+3)^2, [1.0,1.0];
+  H = x -> [-x[1]^2 + x[2], -x[1] - x[2] - 2])
+
+# Bound constraints are also supported (and scale to a large number of variables)
+res = nullspace_solve(x -> 0.5*sum(abs2,x .- [2.0,-1.0,0.3]), [0.5,0.5,0.5]; lb = 0.0, ub = 1.0)
+```
+
+An example of density-based topology optimisation with `EuclideanNullSpace` and bounds on the design variables
+is provided in `scripts/Examples/Density/ElectromagneticScatteringNullSpace.jl`.
+
+```@autodocs
+Modules = [GridapTopOpt]
+Pages = ["Optimisers/NullSpace.jl"]
+```
+
 ## Optimiser history
 ```@docs
 GridapTopOpt.OptimiserHistory

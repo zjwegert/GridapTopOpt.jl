@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Added the null space method of Feppon, Allaire and Dapogny (2020) as `NullSpace` for level-set methods. Equality and inequality
+  constraints are supported via the `constraint_types` keyword. The null space step and Gauss-Newton step are computed from the Gram
+  matrix of the constraint gradients using sparse operations only, so the method works in parallel.
+- Added `EuclideanNullSpace` and `nullspace_solve` that apply the null space method to finite dimensional problems in R^n
+  with equality and inequality constraints. Derivatives default to ForwardDiff. Bound constraints `lb ≤ x ≤ ub` are supported
+  natively and are handled implicitly, so the cost does not grow with the number of bounds (e.g., density-based topology optimisation).
+- Added `scripts/Examples/Density/ElectromagneticScatteringNullSpace.jl`, which solves the electromagnetic scattering example
+  with `EuclideanNullSpace` instead of NLopt.
+
 ## [0.5.1] - 2026-9-15
 
 ### Added

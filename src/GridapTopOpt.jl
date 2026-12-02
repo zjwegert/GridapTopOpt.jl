@@ -134,6 +134,9 @@ export get_history
 export write_history
 export AugmentedLagrangian
 export HilbertianProjection
+export NullSpace
+export EuclideanNullSpace
+export nullspace_solve
 
 include("Benchmarks.jl")
 

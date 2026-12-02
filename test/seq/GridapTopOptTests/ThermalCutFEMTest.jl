@@ -6,7 +6,7 @@ using GridapTopOpt, GridapSolvers
 
 using GridapTopOpt: StateParamMap
 
-function main(AD_case)
+function main(AD_case,optimiser_type=:al)
   # Params
   n = 20            # Initial mesh size (pre-refinement)
   max_steps = 10/n  # Time-steps for evolution equation
@@ -124,7 +124,11 @@ function main(AD_case)
   vel_ext = VelocityExtension(a_hilb,U_reg,V_reg)
 
   ## Optimiser
-  optimiser = AugmentedLagrangian(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol])
+  optimiser = if optimiser_type == :al
+    AugmentedLagrangian(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol])
+  else
+    NullSpace(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol])
+  end
 
   # Do a few iterations
   vars, state = iterate(optimiser)
@@ -134,5 +138,7 @@ end
 
 @test main(:with_ad)
 @test main(:custom_pcf)
+@test main(:with_ad,:null_space)
+@test main(:custom_pcf,:null_space)
 
 end

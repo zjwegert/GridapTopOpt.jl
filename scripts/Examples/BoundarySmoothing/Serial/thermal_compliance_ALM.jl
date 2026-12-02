@@ -85,8 +85,8 @@ function main(path="./results/thermal_compliance_ALM/")
   vel_ext = VelocityExtension(a_hilb,U_reg,V_reg)
 
   ## Optimiser
-  optimiser = AugmentedLagrangian(pcfs,ls_evo,vel_ext,φh;
-    γ,verbose=true,constraint_names=[:Vol])
+  optimiser = NullSpace(pcfs,ls_evo,vel_ext,φh;
+    verbose=true,constraint_names=[:Vol],constraint_types=[:equality])
   for (it,uh,φh) in optimiser
     data = ["φ"=>φh,"H(φ)"=>(H ∘ φh),"|∇(φ)|"=>(norm ∘ ∇(φh)),"uh"=>uh]
     iszero(it % iter_mod) && writevtk(Ω,path*"out$it",cellfields=data)
