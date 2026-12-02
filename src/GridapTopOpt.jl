@@ -48,15 +48,8 @@ using JLD2: save_object, load_object, jldsave
 
 import Base: +
 import Gridap: solve!
-import PartitionedArrays: default_find_rcv_ids
 
 using ForwardDiff
-
-__init__() = begin
-  function default_find_rcv_ids(::MPIArray)
-    PartitionedArrays.find_rcv_ids_ibarrier
-  end
-end
 
 include((@__DIR__)*"/Extensions/GridapExtensions.jl")
 

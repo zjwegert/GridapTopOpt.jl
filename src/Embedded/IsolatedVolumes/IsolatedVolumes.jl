@@ -332,17 +332,36 @@ function get_isolated_volumes_mask(
 end
 
 # Given a vector_partition and indices, returns an exchange cache that
-# exchanges both the ghost layer and the ghost layer of the neighbors
+# exchanges both the ghost layer and the ghost layer of the neighbors.
+#
+# The cache is a named tuple of arrays over the parts. Every part sends to and receives from
+# the same (sorted) list of neighbors, i.e. the union of its assembly snd and rcv neighbors.
+# For each neighbor `nbor`, the data sent to `nbor` is
+#   1) my ghosts owned by `nbor`, then
+#   2) my owned entries that are ghosts in `nbor`,
+# and the data received from `nbor` is the matching list on my side: my owned entries
+# that are ghosts in `nbor`, then my ghosts owned by `nbor`.
 function double_layer_exchange_cache(vector_partition,index_partition)
-  function f(a::JaggedArray,b::JaggedArray)
-    JaggedArray(map(vcat,a,b))
-  end
   neighbors_snd, neighbors_rcv = assembly_neighbors(index_partition)
   sl_indices_snd, sl_indices_rcv = assembly_local_indices(index_partition,neighbors_snd,neighbors_rcv)
-  dl_indices_snd = map(f, sl_indices_snd, sl_indices_rcv)
-  dl_indices_rcv = map(f, sl_indices_rcv, sl_indices_snd)
-  buffers_snd, buffers_rcv = map(PartitionedArrays.assembly_buffers,vector_partition,dl_indices_snd,dl_indices_rcv) |> tuple_of_arrays
-  map(PartitionedArrays.VectorAssemblyCache,neighbors_snd,neighbors_rcv,dl_indices_snd,dl_indices_rcv,buffers_snd,buffers_rcv)
+  neighbors, dl_indices_snd, dl_indices_rcv = map(
+    neighbors_snd, neighbors_rcv, sl_indices_snd, sl_indices_rcv
+  ) do nbors_snd, nbors_rcv, lids_snd, lids_rcv
+    nbors = sort(union(nbors_snd,nbors_rcv))
+    pos_snd = Dict(nbor => k for (k,nbor) in enumerate(nbors_snd))
+    pos_rcv = Dict(nbor => k for (k,nbor) in enumerate(nbors_rcv))
+    no_lids = similar(lids_snd.data,0)
+    get_lids(lids,pos,nbor) = haskey(pos,nbor) ? lids[pos[nbor]] : no_lids
+    dl_snd = [vcat(get_lids(lids_snd,pos_snd,nbor),get_lids(lids_rcv,pos_rcv,nbor)) for nbor in nbors]
+    dl_rcv = [vcat(get_lids(lids_rcv,pos_rcv,nbor),get_lids(lids_snd,pos_snd,nbor)) for nbor in nbors]
+    nbors, JaggedArray(dl_snd), JaggedArray(dl_rcv)
+  end |> tuple_of_arrays
+  buffer_snd, buffer_rcv = map(PartitionedArrays.assembly_buffers,vector_partition,dl_indices_snd,dl_indices_rcv) |> tuple_of_arrays
+  return (;
+    neighbors_snd = neighbors, neighbors_rcv = neighbors,
+    local_indices_snd = dl_indices_snd, local_indices_rcv = dl_indices_rcv,
+    buffer_snd, buffer_rcv
+  )
 end
 
 function generate_volume_gids(
@@ -355,20 +374,16 @@ function generate_volume_gids(
   # Otherwise, the constructed graph is non-symmetric in cases where a volume ends just
   # at the boundary of a processor. If the graph is not symmetric, we can end up with
   # false volumes...
-  exchange_caches = double_layer_exchange_cache(cell_to_lcolor,cell_ids)
-  # exchange_caches = PartitionedArrays.p_vector_cache_impl(Vector,cell_to_lcolor,cell_ids)
+  cache = double_layer_exchange_cache(cell_to_lcolor,cell_ids)
 
   # Send and receive local information from neighbors
-  neighbors_snd, neighbors_rcv, buffer_snd, buffer_rcv = map(exchange_caches,cell_to_lcolor) do cache, cell_to_lcolor
-    for (k,lid) in enumerate(cache.local_indices_snd)
-      cache.buffer_snd[k] = cell_to_lcolor[lid]
+  map(cache.local_indices_snd,cache.buffer_snd,cell_to_lcolor) do lids_snd, buffer_snd, cell_to_lcolor
+    for (k,lid) in enumerate(lids_snd.data)
+      buffer_snd.data[k] = cell_to_lcolor[lid]
     end
-    cache.neighbors_snd,cache.neighbors_rcv,cache.buffer_snd,cache.buffer_rcv
-  end |> tuple_of_arrays;
-
-  graph = ExchangeGraph(neighbors_snd,neighbors_rcv)
-  t = exchange!(buffer_rcv,buffer_snd,graph)
-  wait(t)
+  end
+  graph = ExchangeGraph(cache.neighbors_snd,cache.neighbors_rcv)
+  exchange!(cache.buffer_rcv,cache.buffer_snd,graph) |> wait
 
   # Prepare local information
   # For each local volume (color), collect:
@@ -376,18 +391,18 @@ function generate_volume_gids(
   #   2. The local color of the volume in the neighbor
   n_lcolor = map(length,lcolor_to_group)
   ptrs, lcolor_to_nbors, lcolor_to_nbor_lcolor = map(
-    n_lcolor, exchange_caches, cell_to_lcolor
-  ) do n_lcolor, cache, cell_to_lcolor
+    n_lcolor, cache.neighbors_rcv, cache.buffer_rcv, cache.local_indices_rcv, cell_to_lcolor
+  ) do n_lcolor, neighbors_rcv, buffer_rcv, local_indices_rcv, cell_to_lcolor
 
     ptrs = zeros(Int16,n_lcolor+1)
     lcolor_to_nbors = [Int[] for _ in 1:n_lcolor]
     lcolor_to_nbor_lcolors = [Int16[] for _ in 1:n_lcolor]
 
-    for (lnbor,nbor) in enumerate(cache.neighbors_rcv)
+    for (lnbor,nbor) in enumerate(neighbors_rcv)
       seen = Set{Tuple{Int16,Int16}}()
-      for k in cache.buffer_rcv.ptrs[lnbor]:cache.buffer_rcv.ptrs[lnbor+1]-1
-        cell = cache.local_indices_rcv.data[k]
-        nbor_lcolor = cache.buffer_rcv.data[k]
+      for k in buffer_rcv.ptrs[lnbor]:buffer_rcv.ptrs[lnbor+1]-1
+        cell = local_indices_rcv.data[k]
+        nbor_lcolor = buffer_rcv.data[k]
         lcolor = cell_to_lcolor[cell]
         if (lcolor,nbor_lcolor) ∉ seen
           push!(lcolor_to_nbors[lcolor],nbor)
@@ -458,7 +473,7 @@ function generate_volume_gids(
   # Scatter global color information
   lcolor_to_color = scatter(lcolor_to_color)
   lcolor_to_owner = scatter(lcolor_to_owner)
-  n_color = emit(n_color)
+  n_color = multicast(n_color)
 
   # Glue together local volumes that are split in two (i.e two lcolors with same color)
   # Otherwise, there might be two lcolors with the same global color, which causes issues 

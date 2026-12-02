@@ -1,17 +1,17 @@
 ### PartitionedArrays extensions
 
 import Base: size, broadcasted
-using PartitionedArrays: PBroadcasted
+using PartitionedArrays: BroadcastedPVector
 using GridapDistributed: BlockPArray, BlockPBroadcasted
-size(a::PBroadcasted)=(length(a.own_values)+length(a.ghost_values),)
-size(a::PBroadcasted{A,Nothing,C}) where {A,C}= (length(a.own_values),)
+size(a::BroadcastedPVector)=(length(a.own_values)+length(a.ghost_values),)
+size(a::BroadcastedPVector{A,Nothing,C}) where {A,C}= (length(a.own_values),)
 
 Base.:*(a::AbstractThunk,b::PVector) = unthunk(a)*b
 Base.:*(b::PVector,a::AbstractThunk) = b*unthunk(a)
 Base.:/(b::PVector,a::AbstractThunk) = b/unthunk(a)
 LinearAlgebra.rmul!(a::PVector,v::AbstractThunk) = rmul!(a,unthunk(v))
-Base.broadcasted(f, a::AbstractThunk, b::Union{PVector,PBroadcasted}) = broadcasted(f,unthunk(a),b)
-Base.broadcasted(f, a::Union{PVector,PBroadcasted}, b::AbstractThunk) = broadcasted(f,a,unthunk(b))
+Base.broadcasted(f, a::AbstractThunk, b::Union{PVector,BroadcastedPVector}) = broadcasted(f,unthunk(a),b)
+Base.broadcasted(f, a::Union{PVector,BroadcastedPVector}, b::AbstractThunk) = broadcasted(f,a,unthunk(b))
 
 ### GridapDistributed extensions
 Base.:*(a::AbstractThunk,b::BlockPArray) = unthunk(a)*b

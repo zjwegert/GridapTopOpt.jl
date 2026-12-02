@@ -118,12 +118,10 @@ function create_dof_permutation(model::GridapDistributed.DistributedDiscreteMode
   return local_perms
 end
 
-function PartitionedArrays.permute_indices(indices::LocalIndices,perm)
-  id = part_id(indices)
-  n_glob = global_length(indices)
-  l2g = view(local_to_global(indices),perm)
-  l2o = view(local_to_owner(indices),perm)
-  return LocalIndices(n_glob,id,l2g,l2o)
+# `perm` is given in the local numbering of `ids`; PA's permute_indices expects it in the
+# own-then-ghost numbering, so compose it with the local permutation of `ids`.
+function _permute_indices(ids,perm)
+  permute_indices(GridapDistributed.unpermute(ids),local_permutation(ids)[perm])
 end
 
 function allocate_caches(s::Stencil,φ::Vector,vel::Vector,perm,order,ndofs)
@@ -139,7 +137,7 @@ function allocate_caches(s::Stencil,φ::PVector,vel::PVector,perm,order,local_nd
     allocate_caches(s,reshape(φ,ndofs),reshape(vel,ndofs))
   end
 
-  perm_indices = map(permute_indices,partition(axes(φ,1)),perm)
+  perm_indices = map(_permute_indices,partition(axes(φ,1)),perm)
   perm_caches = (order >= 2) ? (pfill(0.0,perm_indices),pfill(0.0,perm_indices)) : nothing
 
   φ_tmp   = (order >= 2) ? pfill(0.0,perm_indices) : similar(φ)

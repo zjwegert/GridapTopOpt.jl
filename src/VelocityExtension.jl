@@ -110,12 +110,12 @@ project!(vel_ext::VelocityExtension,dFh_vec::Vector{<:AbstractVector},V_φ,uhd) 
 # - DOF vectors -> RHS vectors
 
 function _map_rhs_to_dofs!(x,V_dof_indies,rhs,rhs_indices)
-  rhs_to_dof = GridapDistributed.find_local_to_local_map(rhs_indices,V_dof_indies)
+  rhs_to_dof = GridapDistributed.local_to_local_map(rhs_indices,V_dof_indies)
   x[rhs_to_dof] = rhs
 end
 
 function _map_dofs_to_rhs!(rhs,rhs_indices,x,V_dof_indies)
-  rhs_to_dof = GridapDistributed.find_local_to_local_map(rhs_indices,V_dof_indies)
+  rhs_to_dof = GridapDistributed.local_to_local_map(rhs_indices,V_dof_indies)
   copyto!(rhs,x[rhs_to_dof])
 end
 

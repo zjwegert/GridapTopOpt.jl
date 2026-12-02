@@ -63,7 +63,7 @@ function pload(dir::AbstractString, ranks::AbstractArray{<:Integer})
     load_object(filename)
   end
   y = from_local_storage(arr)
-  consistent!(y) |> fetch
+  _pload_consistent!(y)
   return y
 end
 
@@ -77,9 +77,14 @@ function pload!(dir::AbstractString, x)
   ranks = get_parts(x)
   y = pload(dir,ranks)
   copyto!(x,y)
-  consistent!(x) |> fetch
+  _pload_consistent!(x)
   return x
 end
+
+# Only vectors need their ghosts updated after loading. Matrices are stored and loaded with
+# their `assembled` flag, so they come back in the state in which they were saved.
+_pload_consistent!(x) = x
+_pload_consistent!(x::PVector) = (consistent!(x) |> wait; x)
 
 ## Handle storage of values and indices for `PVector` and PSparseMatrix
 
@@ -111,15 +116,20 @@ struct PSparseMatrixLocalStorage{A,B,C}
   values::A
   rows::B
   cols::C
+  assembled::Bool
 end
 
 function from_local_storage(x::AbstractArray{<:PSparseMatrixLocalStorage})
   values, rows, cols = map(x) do x
     x.values, x.rows, x.cols
   end |> tuple_of_arrays
-  return PSparseMatrix(values,rows,cols)
+  assembled = PartitionedArrays.getany(map(x -> x.assembled, x))
+  return PSparseMatrix(values,rows,cols,assembled)
 end
 
 function to_local_storage(x::PSparseMatrix)
-  map(PSparseMatrixLocalStorage,partition(x),partition(axes(x,1)),partition(axes(x,2)))
+  assembled = x.assembled
+  map(partition(x),partition(axes(x,1)),partition(axes(x,2))) do values, rows, cols
+    PSparseMatrixLocalStorage(values,rows,cols,assembled)
+  end
 end

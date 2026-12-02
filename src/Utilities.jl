@@ -88,7 +88,7 @@ function update_labels!(e::Integer,model::DistributedDiscreteModel,f_Γ::Functio
   end
   cell_gids=get_cell_gids(model)
   cache=GridapDistributed.fetch_vector_ghost_values_cache(cell_to_entity,partition(cell_gids))
-  GridapDistributed.fetch_vector_ghost_values!(cell_to_entity,cache)
+  GridapDistributed.fetch_vector_ghost_values!(cell_to_entity,cache) |> wait
   nothing
 end
 

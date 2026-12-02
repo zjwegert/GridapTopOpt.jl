@@ -18,6 +18,21 @@ function main(distribute,mesh_partition)
   @assert x == get_free_dof_values(φh)
   pload!(path,x)
   @assert x == get_free_dof_values(φh)
+
+  # Matrices are stored with their `assembled` flag
+  dΩ = Measure(Triangulation(model),2)
+  a(u,v) = ∫(u*v)dΩ
+  for strategy in (Assembled(),SubAssembled())
+    assem = SparseMatrixAssembler(V_φ,V_φ,strategy)
+    A = assemble_matrix(a,assem,V_φ,V_φ)
+    mpath = joinpath("tmp","test_mat_$(nameof(typeof(strategy)))")
+    psave(mpath,A)
+    B = pload(mpath,ranks)
+    @assert B.assembled == A.assembled
+    map(partition(A),partition(B)) do a, b
+      @assert convert(SparseMatrixCSR{1,Float64,Int},a) == convert(SparseMatrixCSR{1,Float64,Int},b)
+    end
+  end
   true
 end
 
