@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Rework cutters for constructing quadratures on the intersections of level-set functions. Since PR[#107](https://github.com/zjwegert/GridapTopOpt.jl/pull/107).
 
+### Fixed
+- Fixed `_build_duals` for `PVector` types. Since PR[#109](https://github.com/zjwegert/GridapTopOpt.jl/pull/109).
+
 ## [0.5.1] - 2026-9-15
 
 ### Added
