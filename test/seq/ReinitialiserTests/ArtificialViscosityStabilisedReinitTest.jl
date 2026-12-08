@@ -33,7 +33,12 @@ end
 ls_evo = CutFEMEvolver(V_φ,dΩ,h)
 ls_reinit = StabilisedReinitialiser(V_φ,dΩ,h;stabilisation_method=ArtificialViscosity(1.5h))
 evo = LevelSetEvolution(ls_evo,ls_reinit)
+φ = copy(get_free_dof_values(φh))
 reinit!(evo,φh);
+
+# Check reinit! with a vector of DOFs
+reinit!(evo,φ);
+@test φ ≈ get_free_dof_values(φh)
 
 L2error(u) = sqrt(sum(∫(u ⋅ u)dΩ))
 # Check |∇(φh)|
