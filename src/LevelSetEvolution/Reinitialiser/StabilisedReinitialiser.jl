@@ -64,6 +64,10 @@ struct StabilisedReinitialiser{A,B,C,D} <: Reinitialiser
   end
 end
 
+function get_ls_space(s::StabilisedReinitialiser)
+  s.space
+end
+
 function reinit!(s::StabilisedReinitialiser,φh)
   nls, V_φ, assembler, = s.nls, s.space, s.assembler
   correct_ls = s.params.correct_ls
