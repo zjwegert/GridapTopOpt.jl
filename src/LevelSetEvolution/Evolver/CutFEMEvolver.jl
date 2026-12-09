@@ -31,6 +31,7 @@ struct CutFEMEvolver{A,B,C} <: Evolver
   @doc """
       CutFEMEvolver(V_φ::B,dΩ_bg::A,h;
         correct_ls = true,
+        correct_ls_tol = 1e-10,
         max_steps=10,
         γg = 0.1,
         ode_ls = LUSolver(),
@@ -44,6 +45,8 @@ struct CutFEMEvolver{A,B,C} <: Evolver
   The optional arguments are:
   - `correct_ls`: Boolean for whether or not to ensure LS DOFs aren't zero
     this MUST be true for differentiation in unfitted methods.
+  - `correct_ls_tol`: Tolerance for `correct_ls`, the smallest absolute value of
+    the LS DOFs after the correction.
   - `max_steps`: Maximum number of steps for the ODE solver.
   - `γg`: Stabilisation parameter for the continuous interior penalty term.
   - `ode_ls`: Linear solver for the ODE solver.
@@ -51,6 +54,7 @@ struct CutFEMEvolver{A,B,C} <: Evolver
   """
   function CutFEMEvolver(V_φ::B,dΩ_bg::A,h;
       correct_ls = true,
+      correct_ls_tol = 1e-10,
       max_steps = 10,
       γg = 0.1,
       ode_ls = LUSolver(),
@@ -61,7 +65,7 @@ struct CutFEMEvolver{A,B,C} <: Evolver
     n_Γg = get_normal_vector(Γg)
     hmin = minimum(get_element_diameters(model))
     uhd = zero(V_φ)
-    params = (;γg,h,hmin,max_steps,dΓg,n_Γg,correct_ls,uhd)
+    params = (;γg,h,hmin,max_steps,dΓg,n_Γg,correct_ls,uhd,correct_ls_tol)
     new{A,B,typeof(params)}(ode_ls,dΩ_bg,V_φ,assembler,params)
   end
 end
@@ -79,6 +83,7 @@ end
 function evolve!(s::CutFEMEvolver,φh,velh,γ)
   ls, V_φ, assem, params = s.ode_ls, s.space, s.assembler, s.params
   hmin, max_steps, correct_ls, uhd = params.hmin, params.max_steps, params.correct_ls, params.uhd
+  correct_ls_tol = params.correct_ls_tol
   V_φ = get_ls_space(s)
 
   # Weak form
@@ -104,7 +109,7 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ)
     ti += Δt
   end
 
-  correct_ls && correct_ls!(φh)
+  correct_ls && correct_ls!(φh;tol=correct_ls_tol)
   cache = (;op,ns,φh_tmp)
   return get_free_dof_values(φh), cache
 end
@@ -112,6 +117,7 @@ end
 function evolve!(s::CutFEMEvolver,φh,velh,γ,cache)
   V_φ, assem, params = s.space, s.assembler, s.params
   hmin, max_steps, correct_ls, uhd = params.hmin, params.max_steps, params.correct_ls, params.uhd
+  correct_ls_tol = params.correct_ls_tol
   op, ns, φh_tmp = cache
 
   # Weak form
@@ -136,7 +142,7 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ,cache)
     assemble_vector!(v -> B(v,φh) - A(uhd,v),b,assem,V_φ)
     ti += Δt
   end
-  correct_ls && correct_ls!(φh)
+  correct_ls && correct_ls!(φh;tol=correct_ls_tol)
   return get_free_dof_values(φh), cache
 end
 
@@ -184,6 +190,7 @@ end
 # Old constructor
 function CutFEMEvolver(V_φ::B,Ωs::EmbeddedCollection,dΩ_bg::A,h;
     correct_ls = true,
+    correct_ls_tol = 1e-10,
     max_steps=10,
     γg = 0.1,
     ode_ls = LUSolver(),
@@ -195,5 +202,5 @@ function CutFEMEvolver(V_φ::B,Ωs::EmbeddedCollection,dΩ_bg::A,h;
   constructor that does not require an EmbeddedCollection:
     CutFEMEvolver(V_φ,dΩ_bg,h;kwargs...)
   """ maxlog=1
-  CutFEMEvolver(V_φ,dΩ_bg,h;correct_ls,max_steps,γg,ode_ls,assembler)
+  CutFEMEvolver(V_φ,dΩ_bg,h;correct_ls,correct_ls_tol,max_steps,γg,ode_ls,assembler)
 end
