@@ -32,6 +32,7 @@ struct StabilisedReinitialiser{A,B,C,D} <: Reinitialiser
   @doc """
       StabilisedReinitialiser(V_φ::C,dΩ_bg::B,h;
         correct_ls = true,
+        correct_ls_tol = 1e-10,
         Ωs = build_Ωs(get_background_model(get_triangulation(V_φ)),V_φ),
         γd = 20.0,
         nls = NewtonSolver(LUSolver();maxiter=20,rtol=1.e-14,verbose=true),
@@ -46,6 +47,8 @@ struct StabilisedReinitialiser{A,B,C,D} <: Reinitialiser
   The optional arguments are:
   - `correct_ls`: Boolean for whether or not to ensure LS DOFs aren't zero
     this must be true for differentiation in unfitted methods.
+  - `correct_ls_tol`: Tolerance for `correct_ls`, the smallest absolute value of
+    the LS DOFs after the correction.
   - `Ωs`: `EmbeddedCollection` for the boundary triangulation.
   - `γd`: Interface penalty parameter for the reinitialisation equation.
   - `nls`: Nonlinear solver for solving the reinitialisation equation.
@@ -54,12 +57,13 @@ struct StabilisedReinitialiser{A,B,C,D} <: Reinitialiser
   """
   function StabilisedReinitialiser(V_φ::C,dΩ_bg::B,h;
       correct_ls = true,
+      correct_ls_tol = 1e-10,
       Ωs = build_Ωs(get_background_model(get_triangulation(V_φ)),V_φ),
       γd = 20.0,
       nls = NewtonSolver(LUSolver();maxiter=20,rtol=1.e-14,verbose=true),
       assembler=SparseMatrixAssembler(V_φ,V_φ),
       stabilisation_method::A = InteriorPenalty(V_φ)) where {A,B,C}
-    params = (;γd,h,correct_ls)
+    params = (;γd,h,correct_ls,correct_ls_tol)
     new{A,B,C,typeof(params)}(nls,stabilisation_method,Ωs,dΩ_bg,V_φ,assembler,params)
   end
 end
@@ -70,7 +74,7 @@ end
 
 function reinit!(s::StabilisedReinitialiser,φh)
   nls, V_φ, assembler, = s.nls, s.space, s.assembler
-  correct_ls = s.params.correct_ls
+  correct_ls, correct_ls_tol = s.params.correct_ls, s.params.correct_ls_tol
   update_collection!(s.Ωs,φh)
   # Temp solution for later reinitialisation
   φ = get_free_dof_values(φh);
@@ -86,14 +90,14 @@ function reinit!(s::StabilisedReinitialiser,φh)
   if _get_solver_flag(nls.log) ∈ (SOLVER_CONVERGED_ATOL,SOLVER_CONVERGED_RTOL)
     copy!(get_free_dof_values(φh),φ_tmp)
     # Check LS
-    correct_ls && correct_ls!(φh)
+    correct_ls && correct_ls!(φh;tol=correct_ls_tol)
   end
   return get_free_dof_values(φh),cache
 end
 
 function reinit!(s::StabilisedReinitialiser,φh,cache)
   nls, V_φ, assembler, = s.nls, s.space, s.assembler
-  correct_ls = s.params.correct_ls
+  correct_ls, correct_ls_tol = s.params.correct_ls, s.params.correct_ls_tol
   nls_cache, φ_tmp = cache
   update_collection!(s.Ωs,φh)
   # Update φ_tmp
@@ -107,7 +111,7 @@ function reinit!(s::StabilisedReinitialiser,φh,cache)
   if _get_solver_flag(nls.log) ∈ (SOLVER_CONVERGED_ATOL,SOLVER_CONVERGED_RTOL)
     copy!(get_free_dof_values(φh),φ_tmp)
     # Check LS
-    correct_ls && correct_ls!(φh)
+    correct_ls && correct_ls!(φh;tol=correct_ls_tol)
   end
   return get_free_dof_values(φh),cache
 end
@@ -223,6 +227,7 @@ end
 ## Backwards compat
 function StabilisedReinitialiser(V_φ::C,::EmbeddedCollection,dΩ_bg::B,h;
     correct_ls = true,
+    correct_ls_tol = 1e-10,
     γd = 20.0,
     nls = NewtonSolver(LUSolver();maxiter=20,rtol=1.e-14,verbose=true),
     assembler=SparseMatrixAssembler(V_φ,V_φ),
@@ -235,5 +240,5 @@ function StabilisedReinitialiser(V_φ::C,::EmbeddedCollection,dΩ_bg::B,h;
   This constructor will be removed in future versions.
   """ maxlog=1
   Ωs = build_Ωs(get_background_model(get_triangulation(V_φ)),V_φ)
-  StabilisedReinitialiser(V_φ,dΩ_bg,h;correct_ls,Ωs,γd,nls,assembler,stabilisation_method)
+  StabilisedReinitialiser(V_φ,dΩ_bg,h;correct_ls,correct_ls_tol,Ωs,γd,nls,assembler,stabilisation_method)
 end

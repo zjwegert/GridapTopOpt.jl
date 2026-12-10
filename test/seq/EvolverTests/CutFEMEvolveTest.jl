@@ -67,6 +67,18 @@ velh = interpolate(x->1,V_φ)
 evolve!(evo,φh,velh,0.1,cache)
 @test L2error(φh0-φh) < 1e-4
 
+# Check correct_ls_tol: with zero velocity only the correction changes φ
+velh_zero = interpolate(x->0.0,V_φ)
+k = argmin(abs.(φ0))
+evolver = CutFEMEvolver(V_φ,dΩ,h;correct_ls_tol=1e-6,max_steps=1)
+φh_tol = FEFunction(V_φ,copy(φ0))
+get_free_dof_values(φh_tol)[k] = -1e-8
+_,cache_tol = evolve!(evolver,φh_tol,velh_zero,0.1)
+@test get_free_dof_values(φh_tol)[k] ≈ -1e-6
+get_free_dof_values(φh_tol)[k] = -1e-8
+evolve!(evolver,φh_tol,velh_zero,0.1,cache_tol)
+@test get_free_dof_values(φh_tol)[k] ≈ -1e-6
+
 # writevtk(
 #   Ω,"results/test_evolve",
 #   cellfields=[

@@ -37,6 +37,13 @@ function main(model)
   Γ = EmbeddedBoundary(cutgeo)
   Γ0 = EmbeddedBoundary(cutgeo0)
   @test norm(Γ.subfacets.point_to_coords - Γ0.subfacets.point_to_coords,Inf) < 1e-3
+
+  # Check correct_ls_tol: the default tolerance leaves some DOFs closer to zero than 1e-3
+  reinit_method_tol = HeatReinitialiser(V_φ,model;correct_ls_tol=1e-3)
+  φh_tol = interpolate(f,V_φ)
+  reinit!(reinit_method_tol,φh_tol)
+  @test minimum(abs,get_free_dof_values(φh)) < 1e-3
+  @test minimum(abs,get_free_dof_values(φh_tol)) >= 1e-3
 end
 
 _model = CartesianDiscreteModel((0,1,0,1),(101,101))

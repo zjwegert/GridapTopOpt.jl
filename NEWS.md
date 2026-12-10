@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Added `correct_ls_tol` option to `CutFEMEvolver`, `StabilisedReinitialiser`, and `HeatReinitialiser`. It sets the tolerance of `correct_ls!` (default `1e-10`). Since PR[#112](https://github.com/zjwegert/GridapTopOpt.jl/pull/112).
+
 ## [0.5.2] - 2026-12-9
 
 ### Changed

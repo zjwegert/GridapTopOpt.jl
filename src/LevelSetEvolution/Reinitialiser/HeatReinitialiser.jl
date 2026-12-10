@@ -32,6 +32,7 @@ struct HeatReinitialiser <: Reinitialiser
   yφ_to_sdf  :: AffineFEStateMap
   Ωs         :: EmbeddedCollection
   correct_ls :: Bool
+  correct_ls_tol :: Real
 
   @doc """
       HeatReinitialiser(V_φ,model;
@@ -42,7 +43,8 @@ struct HeatReinitialiser <: Reinitialiser
         M_xyφ = MultiFieldFESpace([Vxy,V_φ]),
         V_sdf = build_V_sdf(model,V_φ),
         Ωs = build_Ωs(model,boundary_tags,V_φ),
-        correct_ls = true
+        correct_ls = true,
+        correct_ls_tol = 1e-10
       )
 
   Create an instance of `HeatReinitialiser`.
@@ -54,6 +56,8 @@ struct HeatReinitialiser <: Reinitialiser
     For your own mesh (e.g., unstructured) covering M, you should provide the tags that consistute ∂M.
   - `correct_ls`: Boolean for whether or not to ensure LS DOFs aren't zero
     this must be true for differentiation in unfitted methods.
+  - `correct_ls_tol`: Tolerance for `correct_ls`, the smallest absolute value of
+    the LS DOFs after the correction.
 
   Advanced optional parameters:
   - `V_xy`: TestFESpace for the vector field x, default is built using `build_V_xy`.
@@ -84,6 +88,7 @@ struct HeatReinitialiser <: Reinitialiser
     γd = 10.0,
     boundary_tags = "boundary",
     correct_ls = true,
+    correct_ls_tol = 1e-10,
     V_xy = build_V_xy(model,V_φ),
     M_xyφ = MultiFieldFESpace([V_xy,V_φ]),
     V_sdf = build_V_sdf(model,V_φ),
@@ -103,7 +108,7 @@ struct HeatReinitialiser <: Reinitialiser
     φ_to_x, x_to_y, yφ_to_sdf = build_state_maps(Ωs,V_φ,V_xy,M_xyφ,V_sdf,t,γd,
       φ_to_x_solvers, x_to_y_solvers, yφ_to_sdf_solvers)
 
-    new(φ_to_x,x_to_y,yφ_to_sdf,Ωs,correct_ls)
+    new(φ_to_x,x_to_y,yφ_to_sdf,Ωs,correct_ls,correct_ls_tol)
   end
 end
 
@@ -115,7 +120,7 @@ function reinit!(m::HeatReinitialiser,φh::FEFunction)
   yφ  = combine_fields(get_deriv_space(m.yφ_to_sdf),y,φ)
   sdf = m.yφ_to_sdf(yφ)
   copyto!(φ,sdf)
-  m.correct_ls && correct_ls!(φh)
+  m.correct_ls && correct_ls!(φh;tol=m.correct_ls_tol)
   φ,nothing
 end
 
@@ -128,7 +133,7 @@ function reinit!(m::HeatReinitialiser,φh::DistributedCellField)
   sdf = m.yφ_to_sdf(yφ)
   copyto!(φ,sdf)
   consistent!(φ) |> fetch
-  m.correct_ls && correct_ls!(φh)
+  m.correct_ls && correct_ls!(φh;tol=m.correct_ls_tol)
   φ,nothing
 end
 
