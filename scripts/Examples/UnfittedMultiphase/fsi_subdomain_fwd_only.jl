@@ -76,9 +76,7 @@ function main(model,geo_params,ranks,ls,γ,alpha,E1,E2,vf,γg,write_dir)
   function compute_geo(φh1,φh2)
     geo1 = DiscreteGeometry(φh1,model,name="φ1")
     geo2 = DiscreteGeometry(φh2,model,name="φ2")
-    setdiff_geo1_geo2 = setdiff(geo1,geo2,name="Ω1")
-    outside_geo1_geo2 = !(union(geo1,geo2),name="Ω4")
-    Ωf_ls = union(setdiff_geo1_geo2,outside_geo1_geo2,name="Ωf_ls")
+    Ωf_ls = union(setdiff(geo1,geo2,name="Ω1"),!(union(geo1,geo2),name="Ω4"),name="Ωf_ls")
     Ωs1_ls = setdiff(geo2,geo1,name="Ωs1_ls")
     Ωs2_ls = intersect(geo1,geo2,name="Ωs2_ls")
     Ωf = setdiff(Ωf_ls ∪ geo_outside, geo_wall, name="Ωf")
@@ -95,15 +93,14 @@ function main(model,geo_params,ranks,ls,γ,alpha,E1,E2,vf,γg,write_dir)
     Ωs1 = Triangulation(cutgeo,"Ωs1")
     Ωs2 = Triangulation(cutgeo,"Ωs2")
     Ωf = Triangulation(cutgeo,"Ωf")
-    Γ_s1s2 = EmbeddedBoundary(cutgeo,"Ωs1","Ωs2")
-    Γ_s1f = EmbeddedBoundary(cutgeo,"Ωs1","Ωf")
-    Γ_s2f = EmbeddedBoundary(cutgeo,"Ωs2","Ωf")
-    Γ_s1_fout = SkeletonTriangulation(Interface(Ω_ls,Ω_outside),cutgeo_facets,PHYSICAL_IN,get_geometry(get_geometry(cutgeo),"Ωs1"))
-    Γ_s2_fout = SkeletonTriangulation(Interface(Ω_ls,Ω_outside),cutgeo_facets,PHYSICAL_IN,get_geometry(get_geometry(cutgeo),"Ωs2"))
-    Γ_s1_f_wall_out = SkeletonTriangulation(Interface(Ω_NonDesign,Ω_outside),cutgeo_facets,PHYSICAL_IN,get_geometry(get_geometry(cutgeo),"Ωs1"))
-    Γ_s2_f_wall_out = SkeletonTriangulation(Interface(Ω_NonDesign,Ω_outside),cutgeo_facets,PHYSICAL_IN,get_geometry(get_geometry(cutgeo),"Ωs2"))
-    Γ_s_f_wall_ls = SkeletonTriangulation(Interface(Ω_NonDesign,Ω_ls),cutgeo_facets,PHYSICAL_IN,get_geometry(get_geometry(cutgeo),"Ωf_ls"))
-    Γ_s1_s2_wall_ls = SkeletonTriangulation(Interface(Ω_ls,Ω_NonDesign),cutgeo_facets,PHYSICAL_IN,get_geometry(get_geometry(cutgeo),"Ωs1_ls"))
+
+    Γ_s1f_facet = Interface(cutgeo_facets,PHYSICAL_IN,"Ωs1","Ωf") # normal points into Ωf
+    Γ_s2f_facet = Interface(cutgeo_facets,PHYSICAL_IN,"Ωs2","Ωf") # normal points into Ωf
+    Γ_s1s2_facet = Interface(cutgeo_facets,PHYSICAL_IN,"Ωs1","Ωs2") # normal points into Ωs2
+    Γ_s1f = EmbeddedBoundary(cutgeo,"Ωs1","Ωf") # normal points into Ωf
+    Γ_s2f = EmbeddedBoundary(cutgeo,"Ωs2","Ωf") # normal points into Ωf
+    Γ_s1s2 = EmbeddedBoundary(cutgeo,"Ωs1","Ωs2") # normal points into Ωs2
+
     # Ghost triangulations
     Γg_s1 = GhostSkeleton(cutgeo,"Ωs1")
     Γg_s2 = GhostSkeleton(cutgeo,"Ωs2")
@@ -135,12 +132,9 @@ function main(model,geo_params,ranks,ls,γ,alpha,E1,E2,vf,γg,write_dir)
       :Γ_s1s2 => Γ_s1s2, :dΓ_s1s2 => Measure(Γ_s1s2,degree), :n_Γ_s1s2 => get_normal_vector(Γ_s1s2),
       :Γ_s1f => Γ_s1f, :dΓ_s1f => Measure(Γ_s1f,degree), :n_Γ_s1f => get_normal_vector(Γ_s1f),
       :Γ_s2f => Γ_s2f, :dΓ_s2f => Measure(Γ_s2f,degree), :n_Γ_s2f => get_normal_vector(Γ_s2f),
-      :Γ_s1_fout => Γ_s1_fout, :dΓ_s1_fout => Measure(Γ_s1_fout,degree), :n_Γ_s1_fout => get_normal_vector(Γ_s1_fout),
-      :Γ_s2_fout => Γ_s2_fout, :dΓ_s2_fout => Measure(Γ_s2_fout,degree), :n_Γ_s2_fout => get_normal_vector(Γ_s2_fout),
-      :Γ_s1_f_wall_out => Γ_s1_f_wall_out, :dΓ_s1_f_wall_out => Measure(Γ_s1_f_wall_out,degree), :n_Γ_s1_f_wall_out => get_normal_vector(Γ_s1_f_wall_out),
-      :Γ_s2_f_wall_out => Γ_s2_f_wall_out, :dΓ_s2_f_wall_out => Measure(Γ_s2_f_wall_out,degree), :n_Γ_s2_f_wall_out => get_normal_vector(Γ_s2_f_wall_out),
-      :Γ_s_f_wall_ls => Γ_s_f_wall_ls, :dΓ_s_f_wall_ls => Measure(Γ_s_f_wall_ls,degree), :n_Γ_s_f_wall_ls => get_normal_vector(Γ_s_f_wall_ls),
-      :Γ_s1_s2_wall_ls => Γ_s1_s2_wall_ls, :dΓ_s1_s2_wall_ls => Measure(Γ_s1_s2_wall_ls,degree), :n_Γ_s1_s2_wall_ls => get_normal_vector(Γ_s1_s2_wall_ls),
+      :Γ_s1s2_facet => Γ_s1s2_facet, :dΓ_s1s2_facet => Measure(Γ_s1s2_facet,degree), :n_Γ_s1s2_facet => get_normal_vector(Γ_s1s2_facet),
+      :Γ_s1f_facet  => Γ_s1f_facet, :dΓ_s1f_facet => Measure(Γ_s1f_facet,degree), :n_Γ_s1f_facet => get_normal_vector(Γ_s1f_facet),
+      :Γ_s2f_facet  => Γ_s2f_facet, :dΓ_s2f_facet => Measure(Γ_s2f_facet,degree), :n_Γ_s2f_facet => get_normal_vector(Γ_s2f_facet),
       :Γi => Γi, :dΓi => Measure(Γi,degree), :n_Γi => get_normal_vector(Γi),
       :Γg_f => Γg_f, :dΓg_f => Measure(Γg_f,degree), :n_Γg_f => get_normal_vector(Γg_f),
       :Γg_s1 => Γg_s1, :dΓg_s1 => Measure(Γg_s1,degree), :n_Γg_s1 => get_normal_vector(Γg_s1),
@@ -154,15 +148,12 @@ function main(model,geo_params,ranks,ls,γ,alpha,E1,E2,vf,γg,write_dir)
   writevtk(Ω.Ωf_act,files_path*"Ωf_act")
   writevtk(Ω.Ωs1_act,files_path*"Ωs1_act")
   writevtk(Ω.Ωs2_act,files_path*"Ωs2_act")
-  writevtk(Ω.Γ_s1s2,files_path*"Γ_s1s2",cellfields=["n_Γ_s1s2"=>Ω.n_Γ_s1s2])
-  writevtk(Ω.Γ_s1f,files_path*"Γ_s1f",cellfields=["n_Γ_s1f"=>Ω.n_Γ_s1f])
-  writevtk(Ω.Γ_s2f,files_path*"Γ_s2f",cellfields=["n_Γ_s2f"=>Ω.n_Γ_s2f])
-  writevtk(Ω.Γ_s1_fout,files_path*"Γ_s1_fout",cellfields=["n_Γ_s1_fout"=>Ω.n_Γ_s1_fout.plus])
-  writevtk(Ω.Γ_s2_fout,files_path*"Γ_s2_fout",cellfields=["n_Γ_s2_fout"=>Ω.n_Γ_s2_fout.plus])
-  writevtk(Ω.Γ_s1_f_wall_out,files_path*"Γ_s1_f_wall_out",cellfields=["n_Γ_s1_f_wall_out"=>Ω.n_Γ_s1_f_wall_out.plus])
-  writevtk(Ω.Γ_s2_f_wall_out,files_path*"Γ_s2_f_wall_out",cellfields=["n_Γ_s2_f_wall_out"=>Ω.n_Γ_s2_f_wall_out.plus])
-  writevtk(Ω.Γ_s_f_wall_ls,files_path*"Γ_s_f_wall_ls",cellfields=["n_Γ_s_f_wall_ls"=>Ω.n_Γ_s_f_wall_ls.plus])
-  writevtk(Ω.Γ_s1_s2_wall_ls,files_path*"Γ_s1_s2_wall_ls",cellfields=["n_Γ_s1_s2_wall_ls"=>Ω.n_Γ_s1_s2_wall_ls.plus])
+  writevtk(Ω.Γ_s1s2,files_path*"Γ_s1s2",cellfields=["n_Γ_s1s2"=>Ω.n_Γ_s1s2.plus])
+  writevtk(Ω.Γ_s1f,files_path*"Γ_s1f",cellfields=["n_Γ_s1f"=>Ω.n_Γ_s1f.plus])
+  writevtk(Ω.Γ_s2f,files_path*"Γ_s2f",cellfields=["n_Γ_s2f"=>Ω.n_Γ_s2f.plus])
+  writevtk(Ω.Γ_s1s2_facet,files_path*"Γ_s1s2_facet",cellfields=["n_Γ_s1s2_facet"=>Ω.n_Γ_s1s2_facet.plus])
+  writevtk(Ω.Γ_s1f_facet,files_path*"Γ_s1f_facet",cellfields=["n_Γ_s1f_facet"=>Ω.n_Γ_s1f_facet.plus])
+  writevtk(Ω.Γ_s2f_facet,files_path*"Γ_s2f_facet",cellfields=["n_Γ_s2f_facet"=>Ω.n_Γ_s2f_facet.plus])
   writevtk(Ω.Γi,files_path*"Γi",cellfields=["n_Γi"=>Ω.n_Γi.plus])
   writevtk(Ω.Γg_f,files_path*"Γg_f",cellfields=["n_Γg_f"=>Ω.n_Γg_f.plus])
   writevtk(Ω.Γg_s1,files_path*"Γg_s1",cellfields=["n_Γg_s1"=>Ω.n_Γg_s1.plus])
@@ -213,11 +204,8 @@ function main(model,geo_params,ranks,ls,γ,alpha,E1,E2,vf,γg,write_dir)
     return ∫(a_Ω(∇u,∇v) + b_Ω(div_v,p) + b_Ω(div_u,q) + v_ψ(p,q))Ω.dΩf +
       ∫(ab_Γ((u,p),(v,q),n_Γ_s1f))Ω.dΓ_s1f +
       ∫(ab_Γ((u,p),(v,q),n_Γ_s2f))Ω.dΓ_s2f +
-      ∫(ab_Γ((u.⁻,p.⁻),(v.⁻,q.⁻),Ω.n_Γ_s1_fout.⁻,γ_Nu_h.⁻))Ω.dΓ_s1_fout +
-      ∫(ab_Γ((u.⁻,p.⁻),(v.⁻,q.⁻),Ω.n_Γ_s2_fout.⁻,γ_Nu_h.⁻))Ω.dΓ_s2_fout +
-      ∫(ab_Γ((u.⁻,p.⁻),(v.⁻,q.⁻),Ω.n_Γ_s1_f_wall_out.⁻,γ_Nu_h.⁻))Ω.dΓ_s1_f_wall_out +
-      ∫(ab_Γ((u.⁻,p.⁻),(v.⁻,q.⁻),Ω.n_Γ_s2_f_wall_out.⁻,γ_Nu_h.⁻))Ω.dΓ_s2_f_wall_out +
-      ∫(ab_Γ((u.⁻,p.⁻),(v.⁻,q.⁻),Ω.n_Γ_s_f_wall_ls.⁻,γ_Nu_h.⁻))Ω.dΓ_s_f_wall_ls +
+      ∫(ab_Γ((u.⁻,p.⁻),(v.⁻,q.⁻),Ω.n_Γ_s1f_facet.⁻,γ_Nu_h.⁻))Ω.dΓ_s1f_facet +
+      ∫(ab_Γ((u.⁻,p.⁻),(v.⁻,q.⁻),Ω.n_Γ_s2f_facet.⁻,γ_Nu_h.⁻))Ω.dΓ_s2f_facet +
       ∫(ju(∇u,∇v))Ω.dΓg_f - ∫(jp(p,q))Ω.dΓi
   end
 
@@ -264,7 +252,7 @@ function main(model,geo_params,ranks,ls,γ,alpha,E1,E2,vf,γg,write_dir)
     n_Γ_s1s2 = get_normal_vector(Ω.Γ_s1s2)
     return ∫(a_s1_Ω(d1,s1))Ω.dΩs1 + ∫(a_s2_Ω(d2,s2))Ω.dΩs2 +
       ∫(j_s_Γ((d1,d2),(s1,s2),n_Γ_s1s2))Ω.dΓ_s1s2 +
-      ∫(j_s_Γ((d1.⁺,d2.⁻),(s1.⁺,s2.⁻),Ω.n_Γ_s1_s2_wall_ls.⁺))Ω.dΓ_s1_s2_wall_ls +
+      ∫(j_s_Γ((d1.⁺,d2.⁻),(s1.⁺,s2.⁻),Ω.n_Γ_s1s2_facet.⁺))Ω.dΓ_s1s2_facet +
       ∫(j_s_k1(d1,s1))Ω.dΓg_s1 + ∫(j_s_k2(d2,s2))Ω.dΓg_s2 +
       ∫(v_s_ψ(d1,s1))Ω.dΩs1 + ∫(v_s_ψ(d2,s2))Ω.dΩs2
   end
@@ -273,11 +261,8 @@ function main(model,geo_params,ranks,ls,γ,alpha,E1,E2,vf,γg,write_dir)
     n_Γ_s2f = -get_normal_vector(Ω.Γ_s2f)
     return ∫(l_s_Γ(s1,(u,p),n_Γ_s1f))Ω.dΓ_s1f +
       ∫(l_s_Γ(s2,(u,p),n_Γ_s2f))Ω.dΓ_s2f +
-      ∫(l_s_Γ(s1.⁺,(u.⁻,p.⁻),Ω.n_Γ_s1_fout.⁻,Ω.ψ_s.⁺))Ω.dΓ_s1_fout +
-      ∫(l_s_Γ(s2.⁺,(u.⁻,p.⁻),Ω.n_Γ_s2_fout.⁻,Ω.ψ_s.⁺))Ω.dΓ_s2_fout +
-      ∫(l_s_Γ(s1.⁺,(u.⁻,p.⁻),Ω.n_Γ_s1_f_wall_out.⁻,Ω.ψ_s.⁺))Ω.dΓ_s1_f_wall_out +
-      ∫(l_s_Γ(s2.⁺,(u.⁻,p.⁻),Ω.n_Γ_s2_f_wall_out.⁻,Ω.ψ_s.⁺))Ω.dΓ_s2_f_wall_out +
-      ∫(l_s_Γ(s2.⁺,(u.⁻,p.⁻),Ω.n_Γ_s_f_wall_ls.⁻,Ω.ψ_s.⁺))Ω.dΓ_s_f_wall_ls
+      ∫(l_s_Γ(s1.⁺,(u.⁻,p.⁻),Ω.n_Γ_s1f_facet.⁻,Ω.ψ_s.⁺))Ω.dΓ_s1f_facet +
+      ∫(l_s_Γ(s2.⁺,(u.⁻,p.⁻),Ω.n_Γ_s2f_facet.⁻,Ω.ψ_s.⁺))Ω.dΓ_s2f_facet
   end
 
   # Setup spaces
