@@ -132,6 +132,16 @@ export VelocityExtension
 export IdentityVelocityExtension
 export project!
 
+include("BodyFitted/BodyFitted.jl")
+export AbstractBodyFittedCollection
+export MmgCollection
+export BodyFittedHeatReinitialiser
+export BodyFittedInteriorPenaltyEvolver
+export BodyFittedLevelSetEvolution
+export BodyFittedVelocityExtension
+export BodyFittedStateMap
+export BodyFittedPDEConstrainedFunctionals
+
 include("Optimisers/Optimisers.jl")
 export get_history
 export write_history

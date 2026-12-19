@@ -19,6 +19,55 @@ function get_ls_space(::AbstractLevelSetEvolution)
   @abstractmethod
 end
 
+"""
+    get_vel_space(s::AbstractLevelSetEvolution)
+
+Return the finite element space used for the velocity field. Defaults to
+[`get_ls_space`](@ref).
+"""
+get_vel_space(s::AbstractLevelSetEvolution) = get_ls_space(s)
+
+"""
+    evolve_and_reinit!(s::AbstractLevelSetEvolution,φh,vel,γ,do_reinit,evo_cache,reinit_cache)
+
+Advect `φh` with velocity DOF vector `vel` and step factor `γ`, optionally
+reinitialise when `do_reinit` is `true`, and return `(φh_new, evo_cache, reinit_cache)`.
+Dynamic-mesh evolvers (e.g. body-fitted MMG) may remesh and return a new `φh_new`
+on the updated level-set space.
+"""
+function evolve_and_reinit!(
+  s::AbstractLevelSetEvolution,φh,vel,γ,do_reinit::Bool,evo_cache,reinit_cache
+)
+  φ = get_free_dof_values(φh)
+  _,evo_cache = evolve!(s,φ,vel,γ,evo_cache)
+  if do_reinit
+    _,reinit_cache = reinit!(s,φh,reinit_cache)
+  end
+  return φh,evo_cache,reinit_cache
+end
+
+"""
+    save_ls_state!(buf,s::AbstractLevelSetEvolution,φh)
+
+Snapshot the level-set state (and underlying mesh collection, if dynamic) prior
+to a line-search trial step.
+"""
+function save_ls_state!(buf,::AbstractLevelSetEvolution,φh)
+  copy!(buf,get_free_dof_values(φh))
+  return buf
+end
+
+"""
+    restore_ls_state!(s::AbstractLevelSetEvolution,φh,saved)
+
+Restore a snapshot created by [`save_ls_state!`](@ref) and return the restored
+level-set `FEFunction`.
+"""
+function restore_ls_state!(::AbstractLevelSetEvolution,φh,saved)
+  copy!(get_free_dof_values(φh),saved)
+  return φh
+end
+
 #### LevelSetEvolution
 """
     struct LevelSetEvolution{A,B} <: AbstractLevelSetEvolution
@@ -83,6 +132,8 @@ Return the finite element space used for the level-set function.
 function get_ls_space(s::LevelSetEvolution)
   get_ls_space(get_evolver(s))
 end
+
+get_vel_space(s::LevelSetEvolution) = get_vel_space(get_evolver(s))
 
 include("Utilities/Helpers.jl")
 include("Stencil/Stencil.jl")

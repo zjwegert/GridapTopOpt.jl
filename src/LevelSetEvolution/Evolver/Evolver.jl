@@ -25,6 +25,14 @@ function get_ls_space(::Evolver)
 end
 
 """
+    get_vel_space(m::Evolver)
+
+Return the finite element space used for the velocity field. Defaults to
+[`get_ls_space`](@ref) for scalar normal-velocity evolvers.
+"""
+get_vel_space(m::Evolver) = get_ls_space(m)
+
+"""
     evolve!(::Evolver,φ::AbstractVector,vel::AbstractVector,γ)
 
 Evolve the level-set function `φ` using a velocity field `vel` and parameter

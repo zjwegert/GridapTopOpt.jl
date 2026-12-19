@@ -7,6 +7,7 @@ List of `Evolver` types:
 |:---------------------------------:|:---------------------:|:--------------:|:--------------------:|
 | [`FiniteDifferenceEvolver`](@ref) | Cartesian             |       ✓        |                      |
 | [`CutFEMEvolver`](@ref)           | Unstructured          |       ✓        |          ☆           |
+| [`BodyFittedInteriorPenaltyEvolver`](@ref) | Body-fitted (dynamic, vector velocity) | ✗ | *(experimental)* |
 
 List of `Reinitialiser` types:
 
@@ -15,6 +16,10 @@ List of `Reinitialiser` types:
 | [`FiniteDifferenceReinitialiser`](@ref) | Cartesian             |      ✓      |          ✗         |                      |
 | [`StabilisedReinitialiser`](@ref)       | Unstructured          |      ✓      |          ✗         |                      |
 | [`HeatReinitialiser`](@ref)             | Unstructured          |      ✓      |          ✓         |          ☆           |
+| [`BodyFittedHeatReinitialiser`](@ref)   | Body-fitted |      ✗      |          ✗         | *(experimental)*     |
+
+!!! warning
+    [`BodyFittedInteriorPenaltyEvolver`](@ref), [`BodyFittedHeatReinitialiser`](@ref), and [`BodyFittedLevelSetEvolution`](@ref) are **experimental**. See [Body-fitted methods](@ref) for details.
 
 !!! note
     The finite difference methods are based on the upwinding scheme of Osher and Fedkiw ([link](https://doi.org/10.1007/b98879)). These are extremely efficient as they require no linear solves. They are, however, currently restricted to meshes built from `CartesianDiscreteModel`. Note as well that the `FiniteDifferenceReinitialiser` is can result in slight movement of the zero isosurface.

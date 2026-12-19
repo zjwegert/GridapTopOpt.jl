@@ -10,6 +10,9 @@ function project!(::AbstractVelocityExtension,::AbstractVector,V_φ,uhd)
   @abstractmethod
 end
 
+Gridap.Algebra.get_matrix(::AbstractVelocityExtension) = @abstractmethod
+get_reg_space(::AbstractVelocityExtension) = @abstractmethod
+
 function Base.show(io::IO,object::AbstractVelocityExtension)
   print(io,"$(nameof(typeof(object)))")
 end
@@ -55,6 +58,9 @@ struct VelocityExtension{A,B,C} <: AbstractVelocityExtension
   U_reg :: B
   cache :: C
 end
+
+Gridap.Algebra.get_matrix(vel_ext::VelocityExtension) = vel_ext.K
+get_reg_space(vel_ext::VelocityExtension) = vel_ext.U_reg
 
 """
     VelocityExtension(biform,U_reg,V_reg;assem,ls)

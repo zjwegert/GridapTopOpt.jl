@@ -1,3 +1,14 @@
+function _build_hp_caches(nC::Int,orthog::OrthogonalisationMap,vel_ext::AbstractVelocityExtension)
+  K = get_matrix(vel_ext)
+  U_reg = get_reg_space(vel_ext)
+  θ = allocate_in_domain(K)
+  dC = [allocate_in_domain(K) for _ = 1:nC]
+  θ_aux = allocate_in_domain(K)
+  uhd = zero(U_reg)
+  orth_caches = return_cache(orthog,dC,K)
+  return (θ,θ_aux,dC,orth_caches,uhd,U_reg)
+end
+
 # Projection map
 struct HilbertianProjectionMap{A}
   orthog  :: OrthogonalisationMap
@@ -10,23 +21,24 @@ struct HilbertianProjectionMap{A}
     vel_ext::AbstractVelocityExtension;
     λ=0.5, α_min=0.1, α_max=1.0, debug=false
   )
-    θ  = allocate_in_domain(vel_ext.K)
-    dC = [allocate_in_domain(vel_ext.K) for _ = 1:nC]
-    θ_aux = allocate_in_domain(vel_ext.K)
-    uhd = zero(vel_ext.U_reg)
-    orth_caches = return_cache(orthog,dC,vel_ext.K)
-    caches = (θ,θ_aux,dC,orth_caches,uhd)
+    K = get_matrix(vel_ext)
+    caches = Ref{Any}(_build_hp_caches(nC,orthog,vel_ext))
     params = (;λ,α_min,α_max,debug)
-    return new{typeof(vel_ext.K)}(orthog,vel_ext,caches,params)
+    return new{typeof(K)}(orthog,vel_ext,caches,params)
   end
 end
 
-function update_descent_direction!(m::HilbertianProjectionMap,dV,C,dC,K,V_φ)
-  θ, θ_aux, dC_aux, orthog_cache, uhd = m.caches
-  U_reg = m.vel_ext.U_reg
-  _interpolate_onto_rhs!(θ,U_reg,uhd,dV,V_φ) # Required because θ is a vector from allocate_in_domain(vel_ext.K)
+function update_descent_direction!(m::HilbertianProjectionMap,dV,C,dC,K,V_vel)
+  θ, θ_aux, dC_aux, orthog_cache, uhd, U_reg_cached = m.caches[]
+  U_reg = get_reg_space(m.vel_ext)
+  if U_reg !== U_reg_cached || length(θ) != size(K,2)
+    caches = _build_hp_caches(length(dC),m.orthog,m.vel_ext)
+    m.caches[] = caches
+    θ, θ_aux, dC_aux, orthog_cache, uhd, _ = caches
+  end
+  _interpolate_onto_rhs!(θ,U_reg,uhd,dV,V_vel) # Required because θ is a vector from allocate_in_domain(K)
   for i ∈ eachindex(dC)
-    _interpolate_onto_rhs!(dC_aux[i],U_reg,uhd,dC[i],V_φ)
+    _interpolate_onto_rhs!(dC_aux[i],U_reg,uhd,dC[i],V_vel)
   end
   return _update_descent_direction!(m,θ,C,dC_aux,K,θ_aux,orthog_cache)
 end
@@ -296,8 +308,8 @@ end
 function Base.iterate(m::HilbertianProjection)
   history, params = m.history, m.params
   φh = m.φ0
-  V_φ = get_ls_space(m.ls_evolver)
-  uhd = zero(V_φ)
+  V_vel = get_vel_space(m.ls_evolver)
+  uhd = zero(V_vel)
 
   ## Reinitialise as SDF
   _, reinit_cache = reinit!(m.ls_evolver,φh)
@@ -305,13 +317,13 @@ function Base.iterate(m::HilbertianProjection)
   ## Compute FE problem and shape derivatives
   J, C, dJ, dC = Gridap.evaluate!(m.problem,φh)
   uh  = get_state(m.problem)
-  vel = copy(get_free_dof_values(φh))
-  φ_tmp = copy(vel)
+  vel = copy(get_free_dof_values(uhd))
+  φ_tmp = copy(get_free_dof_values(φh))
 
   ## Hilbertian extension-regularisation
-  project!(m.vel_ext,dJ,V_φ,uhd)
-  project!(m.vel_ext,dC,V_φ,uhd)
-  θ = update_descent_direction!(m.projector,dJ,C,dC,m.vel_ext.K,V_φ)
+  project!(m.vel_ext,dJ,V_vel,uhd)
+  project!(m.vel_ext,dC,V_vel,uhd)
+  θ = update_descent_direction!(m.projector,dJ,C,dC,get_matrix(m.vel_ext),V_vel)
 
   # Update history and build state
   push!(history,(J,C...,params.γ))
@@ -342,15 +354,24 @@ function Base.iterate(m::HilbertianProjection,state)
   end
 
   ## Line search
-  U_reg = m.vel_ext.U_reg
-  V_φ = get_ls_space(m.ls_evolver)
-  interpolate!(FEFunction(U_reg,θ),vel,V_φ)
-  J, C, dJ, dC, γ, reinit_cache, evo_cache = _linesearch!(m,state,γ)
+  U_reg = get_reg_space(m.vel_ext)
+  V_vel = get_vel_space(m.ls_evolver)
+  interpolate!(FEFunction(U_reg,θ),vel,V_vel)
+  φh, J, C, dJ, dC, γ, reinit_cache, evo_cache = _linesearch!(m,state,γ)
+
+  ## Refresh spaces/buffers if the underlying mesh changed
+  V_vel_new = get_vel_space(m.ls_evolver)
+  if V_vel_new !== V_vel
+    uhd = zero(V_vel_new)
+    vel = copy(get_free_dof_values(uhd))
+    φ_tmp = copy(get_free_dof_values(φh))
+    V_vel = V_vel_new
+  end
 
   ## Hilbertian extension-regularisation
-  project!(m.vel_ext,dJ,V_φ,uhd)
-  project!(m.vel_ext,dC,V_φ,uhd)
-  θ = update_descent_direction!(m.projector,dJ,C,dC,m.vel_ext.K,V_φ)
+  project!(m.vel_ext,dJ,V_vel,uhd)
+  project!(m.vel_ext,dC,V_vel,uhd)
+  θ = update_descent_direction!(m.projector,dJ,C,dC,get_matrix(m.vel_ext),V_vel)
 
   ## Update history and build state
   push!(history,(J,C...,γ))
@@ -371,19 +392,20 @@ function _linesearch!(m::HilbertianProjection{WithAutoDiff},state,γ)
   γ_min, γ_max = params.ls_γ_min,params.ls_γ_max
 
   ls_it = 0; done = false
-  φ = get_free_dof_values(φh); copy!(φ_tmp,φ)
+  ls_saved = save_ls_state!(φ_tmp,m.ls_evolver,φh)
   while !done && (ls_it <= ls_max_iters)
-    # Advect  & Reinitialise
-    _,evo_cache = evolve!(m.ls_evolver,φ,vel,γ,evo_cache)
-    if iszero(it % reinit_mod)
-      _,reinit_cache = reinit!(m.ls_evolver,φ,reinit_cache)
-    end
+    # Advect & Reinitialise
+    φh_trial,evo_cache,reinit_cache = evolve_and_reinit!(
+      m.ls_evolver,φh,vel,γ,iszero(it % reinit_mod),evo_cache,reinit_cache)
 
-    (~ls_enabled || (it <= ls_enable_it)) && break
+    if ~ls_enabled || (it <= ls_enable_it)
+      φh = φh_trial
+      break
+    end
     ls_it += 1;
 
     # Calcuate new objective and constraints
-    J_interm, C_interm = evaluate_functionals!(m.problem,φh)
+    J_interm, C_interm = evaluate_functionals!(m.problem,φh_trial)
 
     # Reduce line search parameter if constraints close to saturation
     _ξ = all(Ci -> abs(Ci) < ξ_reduce_tol, C_interm) ? ξ*ξ_reduce : ξ
@@ -392,10 +414,16 @@ function _linesearch!(m::HilbertianProjection{WithAutoDiff},state,γ)
     if (J_interm < J + _ξ*abs(J)) || (γ <= γ_min)
       γ = min(δ_inc*γ, γ_max)
       done = true
+      φh = φh_trial
       print_msg(history,"  Accepted iteration with γ = $(γ) \n";color=:yellow)
+    elseif ls_it > ls_max_iters
+      γ = max(δ_dec*γ, γ_min)
+      done = true
+      φh = φh_trial
+      print_msg(history,"  Reached max line search iterations, accepting with γ = $(γ) \n";color=:yellow)
     else
       γ = max(δ_dec*γ, γ_min)
-      copy!(φ,φ_tmp)
+      φh = restore_ls_state!(m.ls_evolver,φh_trial,ls_saved)
       print_msg(history,"  Reject iteration with γ = $(γ) \n";color=:red)
     end
   end
@@ -403,7 +431,7 @@ function _linesearch!(m::HilbertianProjection{WithAutoDiff},state,γ)
   ## Calculate objective, constraints, and shape derivatives after line search
   J, C, dJ, dC = Gridap.evaluate!(m.problem,φh)
 
-  return J, C, dJ, dC, γ, reinit_cache, evo_cache
+  return φh, J, C, dJ, dC, γ, reinit_cache, evo_cache
 end
 
 function _linesearch!(m::HilbertianProjection{NoAutoDiff},state,γ)
@@ -416,23 +444,21 @@ function _linesearch!(m::HilbertianProjection{NoAutoDiff},state,γ)
   γ_min, γ_max = params.ls_γ_min,params.ls_γ_max
 
   ls_it = 0; done = false
-  φ = get_free_dof_values(φh); copy!(φ_tmp,φ)
+  ls_saved = save_ls_state!(φ_tmp,m.ls_evolver,φh)
   while !done && (ls_it <= ls_max_iters)
-    # Advect  & Reinitialise
-    _,evo_cache = evolve!(m.ls_evolver,φ,vel,γ,evo_cache)
-    if iszero(it % reinit_mod)
-      _,reinit_cache = reinit!(m.ls_evolver,φ,reinit_cache)
-    end
+    # Advect & Reinitialise
+    φh_trial,evo_cache,reinit_cache = evolve_and_reinit!(
+      m.ls_evolver,φh,vel,γ,iszero(it % reinit_mod),evo_cache,reinit_cache)
 
     # Check enabled
     if ~ls_enabled || (it <= ls_enable_it)
-      J, C, dJ, dC = Gridap.evaluate!(m.problem,φh)
-      return J, C, dJ, dC, γ, reinit_cache, evo_cache
+      J, C, dJ, dC = Gridap.evaluate!(m.problem,φh_trial)
+      return φh_trial, J, C, dJ, dC, γ, reinit_cache, evo_cache
     end
     ls_it += 1;
 
     # Calcuate new objective and constraints
-    J_interm, C_interm, dJ_interm, dC_interm = Gridap.evaluate!(m.problem,φh)
+    J_interm, C_interm, dJ_interm, dC_interm = Gridap.evaluate!(m.problem,φh_trial)
 
     # Reduce line search parameter if constraints close to saturation
     _ξ = all(Ci -> abs(Ci) < ξ_reduce_tol, C_interm) ? ξ*ξ_reduce : ξ
@@ -442,15 +468,22 @@ function _linesearch!(m::HilbertianProjection{NoAutoDiff},state,γ)
       γ = min(δ_inc*γ, γ_max)
       done = true
       print_msg(history,"  Accepted iteration with γ = $(γ) \n";color=:yellow)
+      φh = φh_trial
+      J, C, dJ, dC = J_interm, C_interm, dJ_interm, dC_interm
+    elseif ls_it > ls_max_iters
+      γ = max(δ_dec*γ, γ_min)
+      done = true
+      print_msg(history,"  Reached max line search iterations, accepting with γ = $(γ) \n";color=:yellow)
+      φh = φh_trial
       J, C, dJ, dC = J_interm, C_interm, dJ_interm, dC_interm
     else
       γ = max(δ_dec*γ, γ_min)
-      copy!(φ,φ_tmp)
+      φh = restore_ls_state!(m.ls_evolver,φh_trial,ls_saved)
       print_msg(history,"  Reject iteration with γ = $(γ) \n";color=:red)
     end
   end
 
-  return J, C, dJ, dC, γ, reinit_cache, evo_cache
+  return φh, J, C, dJ, dC, γ, reinit_cache, evo_cache
 end
 
 function debug_print(orthog,dV,dC,dC_orthog,K,P,nullity,debug_code,debug)

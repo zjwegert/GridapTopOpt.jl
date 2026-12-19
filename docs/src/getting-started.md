@@ -24,6 +24,13 @@ where `main` is a driver script, `P` denotes the number of processors.
 ### PETSc
 In `GridapTopOpt.jl` we rely on the [`GridapPETSc.jl`](https://github.com/gridap/GridapPETSc.jl) satellite package to interface with the linear and nonlinear solvers provided by the PETSc (Portable, Extensible Toolkit for Scientific Computation) library. For basic users these solvers are provided by `GridapPETSc.jl` with no additional work.
 
+### GridapMmg (experimental)
+Experimental body-fitted topology optimisation uses [`GridapMmg.jl`](https://github.com/gridap/GridapMmg.jl) as an optional weak dependency (loaded automatically via the `GridapTopOptMmgExt` extension when you run `using GridapMmg`). Install it with:
+```
+pkg> add https://github.com/gridap/GridapMmg.jl
+```
+See [Body-fitted methods](@ref) for details and current limitations.
+
 ### Advanced installation
 For more advanced installations, such as use of a custom MPI/PETSc installation on a HPC cluster, we refer the reader to the [discussion](https://github.com/gridap/GridapPETSc.jl) for `GridapPETSc.jl` and the [configuration page](https://juliaparallel.org/MPI.jl/stable/configuration/) for `MPI.jl`.
 

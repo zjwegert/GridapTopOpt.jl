@@ -211,27 +211,3 @@ function Distributed.get_geometry(a::DistributedDiscreteGeometry,name::String)
   end
   DistributedDiscreteGeometry(geometries)
 end
-
-function Base.union(a::DistributedDiscreteGeometry,b::DistributedDiscreteGeometry;name::String="")
-  map(local_views(a),local_views(b)) do la, lb
-    union(la,lb;name)
-  end |> DistributedDiscreteGeometry
-end
-
-function Base.intersect(a::DistributedDiscreteGeometry,b::DistributedDiscreteGeometry;name::String="")
-  map(local_views(a),local_views(b)) do la, lb
-    intersect(la,lb;name)
-  end |> DistributedDiscreteGeometry
-end
-
-function Base.setdiff(a::DistributedDiscreteGeometry,b::DistributedDiscreteGeometry;name::String="")
-  map(local_views(a),local_views(b)) do la, lb
-    setdiff(la,lb;name)
-  end |> DistributedDiscreteGeometry
-end
-
-function Base.:!(a::DistributedDiscreteGeometry;name::String="")
-  map(local_views(a)) do la
-    Base.:!(la;name)
-  end |> DistributedDiscreteGeometry
-end

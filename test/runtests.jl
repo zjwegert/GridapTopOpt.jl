@@ -5,6 +5,10 @@ TESTCASE = get(ENV, "TESTCASE", "seq")
 
 # Sequential tests
 
+if TESTCASE ∈ ("all", "seq", "seq-bodyfitted")
+  include("seq/BodyFittedTests/runtests.jl")
+end
+
 if TESTCASE ∈ ("all", "seq", "seq-embedded")
   include("seq/EmbeddedTests/runtests.jl")
 end

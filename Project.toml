@@ -29,6 +29,12 @@ STLCutters = "284f087d-c8bb-44c4-af3c-39d0e1f330a5"
 SparseMatricesCSR = "a0a7dd2c-ebf4-11e9-1f05-cf50bc540ca1"
 Zygote = "e88e6eb3-aa80-5325-afca-941959d7151f"
 
+[weakdeps]
+GridapMmg = "4f17739d-5259-479d-94b3-ad517d38bc9b"
+
+[extensions]
+GridapTopOptMmgExt = "GridapMmg"
+
 [compat]
 AbstractTrees = "0.4.5"
 BenchmarkTools = "1"
@@ -42,6 +48,7 @@ Gridap = "0.19, 0.20"
 GridapDistributed = "0.4"
 GridapEmbedded = "0.9"
 GridapGmsh = "0.7"
+GridapMmg = "0.1"
 GridapPETSc = "0.5"
 GridapSolvers = "0.7"
 JLD2 = "0.5, 0.6"

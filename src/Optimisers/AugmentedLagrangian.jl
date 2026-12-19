@@ -148,8 +148,8 @@ end
 
 function Base.iterate(m::AugmentedLagrangian)
   φh, history, params = m.φ0, m.history, m.params
-  V_φ = get_ls_space(m.ls_evolver)
-  uhd = zero(V_φ)
+  V_vel = get_vel_space(m.ls_evolver)
+  uhd = zero(V_vel)
 
   ## Reinitialise as SDF
   _, reinit_cache = reinit!(m.ls_evolver,φh)
@@ -157,7 +157,7 @@ function Base.iterate(m::AugmentedLagrangian)
   ## Compute FE problem and shape derivatives
   J, C, dJ, dC = evaluate!(m.problem,φh)
   uh  = get_state(m.problem)
-  vel = copy(get_free_dof_values(φh))
+  vel = copy(get_free_dof_values(uhd))
 
   ## Compute initial lagrangian
   λ,Λ = params.initial_parameters(J,C)
@@ -171,7 +171,7 @@ function Base.iterate(m::AugmentedLagrangian)
   for (λi,Λi,Ci,dCi) in zip(λ,Λ,C,dC)
     dL .+= -λi*dCi .+ Λi*Ci*dCi
   end
-  project!(m.vel_ext,dL,V_φ,uhd)
+  project!(m.vel_ext,dL,V_vel,uhd)
 
   # Update history and build state
   push!(history,(L,J,C...,params.γ,λ...,Λ...))
@@ -201,11 +201,9 @@ function Base.iterate(m::AugmentedLagrangian,state)
     print_msg(m.history,"   Oscillations detected, reducing γ to $(γ)\n",color=:yellow)
   end
 
-  V_φ = get_ls_space(m.ls_evolver)
-  _,evo_cache = evolve!(m.ls_evolver,get_free_dof_values(φh),dL,γ,evo_cache)
-  if iszero(it % reinit_mod)
-    _,reinit_cache = reinit!(m.ls_evolver,φh,reinit_cache)
-  end
+  V_vel_prev = get_vel_space(m.ls_evolver)
+  φh,evo_cache,reinit_cache = evolve_and_reinit!(
+    m.ls_evolver,φh,dL,γ,iszero(it % reinit_mod),evo_cache,reinit_cache)
 
   ## Calculate objective, constraints, and shape derivatives
   J, C, dJ, dC = evaluate!(m.problem,φh)
@@ -226,11 +224,17 @@ function Base.iterate(m::AugmentedLagrangian,state)
   end
 
   ## Compute dL and it's projection
-  copy!(dL,dJ)
+  V_vel = get_vel_space(m.ls_evolver)
+  if V_vel !== V_vel_prev
+    uhd = zero(V_vel)
+    dL = copy(dJ)
+  else
+    copy!(dL,dJ)
+  end
   for (λi,Λi,Ci,dCi) in zip(λ,Λ,C,dC)
     dL .+= -λi*dCi .+ Λi*Ci*dCi
   end
-  project!(m.vel_ext,dL,V_φ,uhd)
+  project!(m.vel_ext,dL,V_vel,uhd)
 
   ## Update history and build state
   push!(history,(L,J,C...,γ,λ...,Λ...))
