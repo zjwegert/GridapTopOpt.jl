@@ -137,6 +137,7 @@ export get_history
 export write_history
 export AugmentedLagrangian
 export HilbertianProjection
+export HilbertianProjectionLegacy
 
 include("Benchmarks.jl")
 

@@ -25,7 +25,7 @@ function main()
   path="./results/Unfitted_Thermal2D/"
   mkpath(path)
   # Params
-  n = 50            # Initial mesh size (pre-refinement)
+  n = 25            # Initial mesh size (pre-refinement)
   max_steps = n/5   # Time-steps for evolution equation
   vf = 0.3          # Volume fraction
   α_coeff = 2       # Regularisation coefficient extension-regularisation
@@ -130,12 +130,7 @@ function main()
   vel_ext = VelocityExtension(a_hilb,U_reg,V_reg)
 
   ## Optimiser
-  converged(m) = GridapTopOpt.default_al_converged(
-    m;
-    L_tol = 0.01*h,
-    C_tol = 0.01
-  )
-  optimiser = AugmentedLagrangian(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol],converged)
+  optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol],γ=1.0, maxiter=100)
   for (it,uh,φh) in optimiser
     if iszero(it % iter_mod)
       writevtk(Ω_bg,path*"Omega$it",cellfields=["φ"=>φh,"|∇(φ)|"=>(norm ∘ ∇(φh)),"uh"=>uh,"χ"=>Ωs.χ])

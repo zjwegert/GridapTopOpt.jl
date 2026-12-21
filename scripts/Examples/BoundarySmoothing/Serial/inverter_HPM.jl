@@ -19,7 +19,7 @@ function main(path="./results/inverter_HPM/")
   order = 1
   dom = (0,1,0,0.5)
   el_size = (200,100)
-  γ = 0.1
+  γ = 1.0
   γ_reinit = 0.5
   max_steps = floor(Int,order*minimum(el_size)/10)
   tol = 1/(5order^2)/minimum(el_size)
@@ -100,9 +100,8 @@ function main(path="./results/inverter_HPM/")
   vel_ext = VelocityExtension(a_hilb,U_reg,V_reg)
 
   ## Optimiser
-  ls_enabled=false # Setting to true will use a line search instead of oscillation detection
   optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;
-    γ,α_min=0.4,ls_enabled,verbose=true,constraint_names=[:Vol,:UΓ_out])
+    γ,verbose=true,constraint_names=[:Vol,:UΓ_out], maxiter=300)
   for (it,uh,φh) in optimiser
     data = ["φ"=>φh,"H(φ)"=>(H ∘ φh),"|∇(φ)|"=>(norm ∘ ∇(φh)),"uh"=>uh]
     iszero(it % iter_mod) && writevtk(Ω,path*"out$it",cellfields=data)

@@ -7,8 +7,7 @@ using GridapSolvers, GridapSolvers.BlockSolvers
 # See https://github.com/zjwegert/Wegert_et_al_2026_MP for further examples.
 
 # The formulation is based on the following paper:
-# > Zachary J. Wegert, Martin Berggren, and Vivien J. Challis (2026). "Shape calculus and automatic differentiation
-#   for multi-phase level-set topology optimisation with unfitted finite elements". arXiv:...
+# > Zachary J. Wegert, Martin Berggren, and Vivien J. Challis (2026). "Shape calculus and automatic differentiation for multi-phase level-set topology optimisation with unfitted finite elements".
 
 n = 25
 vf = 0.05
@@ -183,7 +182,7 @@ a_hilb((p1,p2),(q1,q2)) = ∫(α^2*∇(p1)⋅∇(q1) + p1*q1 + α^2*∇(p2)⋅�
 vel_ext = VelocityExtension(a_hilb,U_reg,V_reg;ls=BlockDiagonalSolver([LUSolver(),LUSolver()]))
 
 # Optimiser
-optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol_Ω1,:Vol_Ω3],γ=0.1,ls_γ_max=0.1)
+optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol_Ω1,:Vol_Ω3],α_max=0.5,γ=0.5,maxiter=100)
 for (it,_,φh) in optimiser
   if iszero(it % iter_mod)
     uh = get_state(state_collection.state_map)
