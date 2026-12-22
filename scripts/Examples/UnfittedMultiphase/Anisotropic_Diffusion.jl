@@ -8,7 +8,7 @@ using GridapSolvers, GridapSolvers.BlockSolvers
 
 # The formulation is based on the following paper:
 # > Zachary J. Wegert, Martin Berggren, and Vivien J. Challis (2026). "Shape calculus and automatic differentiation
-#   for multi-phase level-set topology optimisation with unfitted finite elements". arXiv:...
+#   for multi-phase level-set topology optimisation with unfitted finite elements".
 
 n = 25
 max_steps = n/5
