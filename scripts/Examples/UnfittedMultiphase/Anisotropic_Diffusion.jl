@@ -137,8 +137,8 @@ l((v1,v2),(φh1,φh2)) = ∫(v1+v2)dΓ_N
 
 # Optimisation functionals
 J((u1,u2),φ) = ∫(∇(u1)⋅(A1⋅∇(u1)))Ωs.dΩ1 + ∫(∇(u2)⋅(A2⋅∇(u2)))Ωs.dΩ3
-Vol_Ω1(u,φ) = ∫(1)Ωs.dΩ1
-Vol_Ω3(u,φ) = ∫(1)Ωs.dΩ3
+Vol_Ω1(u,φ) = ∫(1/vol_D)Ωs.dΩ1
+Vol_Ω3(u,φ) = ∫(1/vol_D)Ωs.dΩ3
 
 # FE operators
 state_collection = EmbeddedCollection(model,φh;compute_cut=false) do _φh
@@ -163,8 +163,8 @@ function φ_to_jc(φ)
   end
   u = state_collection.state_map(φ)
   j = state_collection.J(u,φ)
-  c1 = state_collection.C[1](u,φ)/vol_D - vf
-  c2 = state_collection.C[2](u,φ)/vol_D - vf
+  c1 = state_collection.C[1](u,φ) - vf
+  c2 = state_collection.C[2](u,φ) - vf
   return [j,c1,c2]
 end
 
