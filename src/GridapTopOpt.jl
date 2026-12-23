@@ -141,6 +141,7 @@ export BodyFittedLevelSetEvolution
 export BodyFittedVelocityExtension
 export BodyFittedStateMap
 export BodyFittedPDEConstrainedFunctionals
+export get_isolated_volumes_mask_bodyfitted
 
 include("Optimisers/Optimisers.jl")
 export get_history
