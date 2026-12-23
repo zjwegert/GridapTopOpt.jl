@@ -100,7 +100,7 @@ function main(path="./results/inverter_HPM/")
   vel_ext = VelocityExtension(a_hilb,U_reg,V_reg)
 
   ## Optimiser
-  optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;
+  optimiser = HilbertianProjectionMerit(pcfs,ls_evo,vel_ext,φh;
     γ,verbose=true,constraint_names=[:Vol,:UΓ_out], maxiter=300)
   for (it,uh,φh) in optimiser
     data = ["φ"=>φh,"H(φ)"=>(H ∘ φh),"|∇(φ)|"=>(norm ∘ ∇(φh)),"uh"=>uh]

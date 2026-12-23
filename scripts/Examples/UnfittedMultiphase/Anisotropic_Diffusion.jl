@@ -183,7 +183,7 @@ a_hilb((p1,p2),(q1,q2)) = ∫(α^2*∇(p1)⋅∇(q1) + p1*q1 + α^2*∇(p2)⋅�
 vel_ext = VelocityExtension(a_hilb,U_reg,V_reg;ls=BlockDiagonalSolver([LUSolver(),LUSolver()]))
 
 # Optimiser
-optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol_Ω1,:Vol_Ω3],
+optimiser = HilbertianProjectionMerit(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol_Ω1,:Vol_Ω3],
   λ=0.25,γ=0.2,maxiter=100)
 for (it,_,φh) in optimiser
   if iszero(it % iter_mod)

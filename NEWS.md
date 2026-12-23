@@ -8,11 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Added `correct_ls_tol` option to `CutFEMEvolver`, `StabilisedReinitialiser`, and `HeatReinitialiser`. It sets the tolerance of `correct_ls!` (default `1e-10`). Since PR[#112](https://github.com/zjwegert/GridapTopOpt.jl/pull/112).
+- Added `HilbertianProjectionMerit`, a variant of the Hilbertian projection optimiser with a local merit function for line search and updated step-size/stopping criteria.
 
 ### Changed
 - `CutFEMEvolver` now sets its substep size to `Δt = γ * get_min_dof_spacing(s)` instead of `γ * hmin` to conform with `FiniteDifferenceEvolver`.
-- Several adjustments to the `HilbertianProjection` optimiser, among these the addition of a merit function to guarantee decent. Added `HilbertianProjectionLegacy` so that the old version of the optimiser is still available.
-- `MultiLevelSetEvolution` now scales timestep so that inside each evolver, every level set advances with the same pseudo-time. This ensures that the new merit function `HilbertianProjection` is well behaved for multi-phase problems.
+- `MultiLevelSetEvolution` now scales timestep so that inside each evolver, every level set advances with the same pseudo-time. This ensures that `HilbertianProjectionMerit` is well behaved for multi-phase problems.
 
 ### Fixed
 - Fixed loop in `CutFEMEvolver` to avoid issues when step size is very small.

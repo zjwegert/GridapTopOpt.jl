@@ -21,11 +21,15 @@ Modules = [GridapTopOpt]
 Pages = ["Optimisers/OrthogonalisationMaps.jl"]
 ```
 
-### HilbertianProjection: Merit function for the line search
+## Hilbertian projection method with merit function
+```@autodocs
+Modules = [GridapTopOpt]
+Pages = ["Optimisers/HilbertianProjectionMerit.jl"]
+```
 
-Pre <=v0.5.2, the Hilbertian projection method was implemented as described in Wegert, Roberts, and Challis ([2023](https://doi.org/10.1007/s00158-023-03663-0)). This version of the method implemented a simple line search on the objective function to check the step size. In the new version of [`HilbertianProjection`](@ref), we implement a merit function that takes inspiration from Feppon, Allaire, and Dapogny ([2020](https://doi.org/10.1051/cocv/2020015)). This merit function combines the objective and constraints so that the Hilbertian projection velocity ``v_\Omega`` is its *exact steepest-descent direction* in ``H`` at the current domain ``\Omega``, regardless of feasibility.
+### Merit function for the line search
 
-The original version of the Hilbertian projection method is still available as [`HilbertianProjectionLegacy`](@ref).
+In [`HilbertianProjection`](@ref), the Hilbertian projection method is implemented as described in Wegert, Roberts, and Challis ([2023](https://doi.org/10.1007/s00158-023-03663-0)). This version of the method implements a simple line search on the objective function to check the step size. In [`HilbertianProjectionMerit`](@ref), we implement a merit function that takes inspiration from Feppon, Allaire, and Dapogny ([2020](https://doi.org/10.1051/cocv/2020015)). This merit function combines the objective and constraints so that the Hilbertian projection velocity ``v_\Omega`` is its *exact steepest-descent direction* in ``H`` at the current domain ``\Omega``, regardless of feasibility.
 
 #### 1. Setup and orthogonal decomposition
 
@@ -182,12 +186,6 @@ where ``c_1 \in [0, 1)`` is `ls_c1` (default ``10^{-4}``; setting `ls_c1 = 0` en
 - **CFL scaling and backtracking:** because the level-set evolvers normalise ``v_\Omega`` by ``\|v_\Omega\|_\infty``, each outer iteration starts from ``\gamma_{\mathrm{eff}} = \gamma \min\bigl(1,\, \|v_\Omega\|_\infty / v_{\mathrm{ref}}\bigr)`` (with ``v_{\mathrm{ref}}`` frozen at the first nonzero ``\|v_\Omega\|_\infty``) so the physical interface step shrinks with ``v_\Omega``. Trial ``k`` tests ``\gamma^{q-1,k} = \delta_{\mathrm{dec}}^{k-1} \gamma_{\mathrm{eff}}`` (default `ls_δ_dec = 0.5`), restores ``\phi`` on rejection, and resets to ``\gamma`` on the next outer iteration. Trials are accepted as a fallback once ``k = k_{\max}`` (`ls_max_iters`).
 - **History and output:** [`GridapTopOpt.OptimiserHistory`](@ref) stores the accepted unscaled trial ``\delta_{\mathrm{dec}}^{k-1} \gamma`` under `:γ` (while `evolve!` receives ``\gamma^{q-1,k} = \delta_{\mathrm{dec}}^{k-1} \gamma_{\mathrm{eff}}``), the per-step merit change ``\Delta M = M_{\Omega^{q-1}}(\bar{\Omega}^k) - M_{\Omega^{q-1}}(\Omega^{q-1})`` under `:ΔM` (``0`` at ``q = 0``), and ``\sqrt{\mathrm{mean}((\gamma v_\Omega)^2)}`` under `:norm_dx`; raw re-anchored merit values are omitted since the weights change every iteration.
 - **Convergence criterion:** `default_hp_converged` stops once the averaged ``L^2`` norm of ``\delta x = \gamma v_\Omega`` satisfies ``\sqrt{\mathrm{mean}(\delta x^2)} \le \gamma\,\mathrm{tol}`` (default `tol = 1e-3`) or at the maximum number of iterations .
-
-### Legacy Hilbertian projection method
-```@autodocs
-Modules = [GridapTopOpt]
-Pages = ["Optimisers/HilbertianProjectionLegacy.jl"]
-```
 
 ## Optimiser history
 ```@docs

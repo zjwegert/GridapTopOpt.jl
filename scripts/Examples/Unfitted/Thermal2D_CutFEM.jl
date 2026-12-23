@@ -130,7 +130,7 @@ function main()
   vel_ext = VelocityExtension(a_hilb,U_reg,V_reg)
 
   ## Optimiser
-  optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol],γ=1.0, maxiter=100)
+  optimiser = HilbertianProjectionMerit(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol],γ=1.0, maxiter=100)
   for (it,uh,φh) in optimiser
     if iszero(it % iter_mod)
       writevtk(Ω_bg,path*"Omega$it",cellfields=["φ"=>φh,"|∇(φ)|"=>(norm ∘ ∇(φh)),"uh"=>uh,"χ"=>Ωs.χ])

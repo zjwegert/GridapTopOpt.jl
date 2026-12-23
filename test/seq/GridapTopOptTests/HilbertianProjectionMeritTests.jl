@@ -10,9 +10,9 @@ using GridapDistributed
 using PartitionedArrays
 using GridapTopOpt
 using GridapTopOpt:
-  HilbertianProjectionMap, HilbertianMeritCache, HPModifiedGramSchmidt,
+  HilbertianProjectionMeritMap, HilbertianMeritCache, HPModifiedGramSchmidt,
   update_descent_direction!, update_merit_cache!, evaluate_merit,
-  project_θ!, compute_α, _rms_norm,
+  project_θ!, compute_α!, _rms_norm,
   AbstractPDEConstrainedFunctionals, AbstractLevelSetEvolution,
   WithAutoDiff, NoAutoDiff,
   evaluate_functionals!, get_state, get_ls_space, get_min_dof_spacing,
@@ -131,7 +131,7 @@ end
     C0 = [0.35, -0.2, 0.15]
 
     for (λ, α_max) in ((0.5, 1.0), (50.0, 1.0), (5.0, 0.4))
-      m = HilbertianProjectionMap(N, HPModifiedGramSchmidt(), vel_ext; λ, α_max)
+      m = HilbertianProjectionMeritMap(N, HPModifiedGramSchmidt(), vel_ext; λ, α_max)
       θ = copy(update_descent_direction!(m, dJ, C0, dC, K, V_φ))
       merit = m.merit
 
@@ -192,7 +192,7 @@ end
   J0, C0 = 3.1, [0.2, -0.4, 0.1]
   Jt, Ct = 4.5, [0.05, -0.1, 0.25]
 
-  m1 = HilbertianProjectionMap(N, HPModifiedGramSchmidt(), vel_ext; λ=0.8, α_max=1.0)
+  m1 = HilbertianProjectionMeritMap(N, HPModifiedGramSchmidt(), vel_ext; λ=0.8, α_max=1.0)
   θ1 = copy(update_descent_direction!(m1, dJ, C0, dC, K, V_φ))
   M1_0 = evaluate_merit(m1.merit, J0, C0)
   M1_t = evaluate_merit(m1.merit, Jt, Ct)
@@ -202,7 +202,7 @@ end
   sC = [1e-4, -1e3, 1e6]
   sJ = 1e5
   dC_s = [sC[i] .* dC[i] for i in 1:N]
-  m2 = HilbertianProjectionMap(N, HPModifiedGramSchmidt(), vel_ext; λ=0.8, α_max=1.0)
+  m2 = HilbertianProjectionMeritMap(N, HPModifiedGramSchmidt(), vel_ext; λ=0.8, α_max=1.0)
   θ2 = copy(update_descent_direction!(m2, sJ .* dJ, sC .* C0, dC_s, K, V_φ))
   M2_0 = evaluate_merit(m2.merit, sJ * J0, sC .* C0)
   M2_t = evaluate_merit(m2.merit, sJ * Jt, sC .* Ct)
@@ -238,7 +238,7 @@ end
   dJ = randn(rng, n)
   dC = [u1, -2.5 .* u1, zeros(n), u2]
   C0 = [0.2, -0.5, 0.0, -0.1]
-  m = HilbertianProjectionMap(4, HPModifiedGramSchmidt(), vel_ext; λ=1.0, α_max=1.0)
+  m = HilbertianProjectionMeritMap(4, HPModifiedGramSchmidt(), vel_ext; λ=1.0, α_max=1.0)
   θ = copy(update_descent_direction!(m, dJ, C0, dC, K, V_φ))
   @test m.merit.active == BitVector([true, false, false, true])
   @test m.merit.n_act == 2
@@ -254,7 +254,7 @@ end
   @test isapprox(m.merit.d_n, -1.0; rtol=1e-12)
 
   # 3b. All constraint sensitivities identically zero
-  m_z = HilbertianProjectionMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5)
+  m_z = HilbertianProjectionMeritMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5)
   θ_z = copy(update_descent_direction!(m_z, dJ, [1.0, -1.0], [zeros(n), zeros(n)], K, V_φ))
   @test m_z.merit.n_act == 0
   @test all(iszero, m_z.merit.ζ)
@@ -263,19 +263,19 @@ end
   @test all(isfinite, θ_z)
 
   # 3c. Unconstrained (N = 0), including debug=true (no empty maximum() error)
-  m0 = HilbertianProjectionMap(0, HPModifiedGramSchmidt(), vel_ext; λ=0.5, debug=false)
+  m0 = HilbertianProjectionMeritMap(0, HPModifiedGramSchmidt(), vel_ext; λ=0.5, debug=false)
   θ0 = copy(update_descent_direction!(m0, dJ, Float64[], Vector{Float64}[], K, V_φ))
   @test m0.merit.n_act == 0
   @test isapprox(m0.merit.d_n, -1.0; rtol=1e-12)
   @test isapprox(sqrt(dot(θ0, K * θ0)), 1.0; rtol=1e-12)
   @test isapprox(evaluate_merit(m0.merit, 2.5, Float64[]), m0.merit.a_J * 2.5; rtol=1e-12)
-  m0_dbg = HilbertianProjectionMap(0, HPModifiedGramSchmidt(), vel_ext; λ=0.5, debug=true)
+  m0_dbg = HilbertianProjectionMeritMap(0, HPModifiedGramSchmidt(), vel_ext; λ=0.5, debug=true)
   redirect_stdout(devnull) do
     @test all(isfinite, update_descent_direction!(m0_dbg, dJ, Float64[], Vector{Float64}[], K, V_φ))
   end
 
   # 3d. Exactly zero constraint violation C = 0 (no 0/0 NaN)
-  mz = HilbertianProjectionMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5, α_max=1.0)
+  mz = HilbertianProjectionMeritMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5, α_max=1.0)
   θz = copy(update_descent_direction!(mz, dJ, [0.0, 0.0], [u1, u2], K, V_φ))
   @test all(isfinite, θz)
   @test isapprox(sqrt(dot(θz, K * θz)), 1.0; rtol=1e-12)
@@ -285,7 +285,7 @@ end
 
   # 3e. Exact KKT stationary point: g_Ω ∈ span{μ_1, μ_2} and C = 0
   dJ_kkt = 1.7 .* u1 .- 0.9 .* u2
-  mk = HilbertianProjectionMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5)
+  mk = HilbertianProjectionMeritMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5)
   θk = copy(update_descent_direction!(mk, dJ_kkt, [0.0, 0.0], [u1, u2], K, V_φ))
   @test all(iszero, θk)
   @test mk.merit.a_J == 0.0
@@ -308,7 +308,7 @@ end
   @test all(iszero, θ_zj0) && mk.merit.d_n == 0.0
 
   # 3h. Pure constraint-restoration mode (saturated ∑α² = α_max = 1.0)
-  mp = HilbertianProjectionMap(2, HPModifiedGramSchmidt(), vel_ext; λ=1e6, α_max=1.0)
+  mp = HilbertianProjectionMeritMap(2, HPModifiedGramSchmidt(), vel_ext; λ=1e6, α_max=1.0)
   θp = copy(update_descent_direction!(mp, dJ, Ck, [u1, u2], K, V_φ))
   @test mp.merit.a_J == 0.0
   @test isapprox(mp.merit.d_n, -1.0; rtol=1e-12)
@@ -317,7 +317,7 @@ end
 
   # 3i. λ = 0 and α_max = 0 (no NaN, pure projected objective descent)
   for (λ, α_max) in ((0.0, 1.0), (1.0, 0.0))
-    ml = HilbertianProjectionMap(2, HPModifiedGramSchmidt(), vel_ext; λ, α_max)
+    ml = HilbertianProjectionMeritMap(2, HPModifiedGramSchmidt(), vel_ext; λ, α_max)
     θl = copy(update_descent_direction!(ml, dJ, Ck, [u1, u2], K, V_φ))
     @test all(isfinite, θl)
     @test ml.merit.a_C == 0.0
@@ -328,13 +328,13 @@ end
 
   # 3j. Near-feasibility: λ_eff stays bounded by λ (no lower floor on ∑α²)
   C_tiny = [1e-12, -1e-12]
-  m_free = HilbertianProjectionMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5)
+  m_free = HilbertianProjectionMeritMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5)
   update_descent_direction!(m_free, dJ, C_tiny, [u1, u2], K, V_φ)
   @test m_free.merit.a_C <= 0.5
 
   # 3k. Nearly linearly dependent constraints (ill-conditioned R)
   u_near = u1 .+ 1e-5 .* u2
-  m_ill = HilbertianProjectionMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5)
+  m_ill = HilbertianProjectionMeritMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5)
   θ_ill = copy(update_descent_direction!(m_ill, dJ, [0.1, 0.1], [u1, u_near], K, V_φ))
   @test all(isfinite, θ_ill) && all(isfinite, m_ill.merit.ζ)
   C_ill_fn(δ) = [0.1 - dot(u1, K * δ), 0.1 - dot(u_near, K * δ)]
@@ -344,11 +344,11 @@ end
 
   # 3l. Overflow/underflow safety in compute_α (|C| = 1e200 and 1e-200)
   u_unit = u1 ./ sqrt(dot(u1, K * u1))
-  m_big = HilbertianProjectionMap(1, HPModifiedGramSchmidt(), vel_ext; λ=0.5, α_max=1.0)
+  m_big = HilbertianProjectionMeritMap(1, HPModifiedGramSchmidt(), vel_ext; λ=0.5, α_max=1.0)
   θ_big = copy(update_descent_direction!(m_big, dJ, [1e200], [u_unit], K, V_φ))
   @test all(isfinite, θ_big) && isapprox(sqrt(dot(θ_big, K * θ_big)), 1.0; rtol=1e-12)
   @test isapprox(m_big.merit.a_C, 1e-200; rtol=1e-12)
-  m_sml = HilbertianProjectionMap(1, HPModifiedGramSchmidt(), vel_ext; λ=0.5, α_max=1.0)
+  m_sml = HilbertianProjectionMeritMap(1, HPModifiedGramSchmidt(), vel_ext; λ=0.5, α_max=1.0)
   θ_sml = copy(update_descent_direction!(m_sml, dJ, [1e-200], [u_unit], K, V_φ))
   @test all(isfinite, θ_sml) && isapprox(sqrt(dot(θ_sml, K * θ_sml)), 1.0; rtol=1e-12)
 
@@ -374,7 +374,7 @@ end
   dCo32, nsq32, _ = Gridap.Arrays.evaluate!(oc, HPModifiedGramSchmidt(), [c1_32, c2_32], K32)
   aux32 = zeros(Float32, 4)
   θn32 = project_θ!(θ32, dCo32, nsq32, K32, aux32, merit32.p)
-  α32, sα2_32, λe32, _ = compute_α(Float32[0.2, -0.1], dCo32, [c1_32, c2_32], nsq32, K32, aux32, 0.5f0, 1.0f0, merit32.R)
+  α32, sα2_32, λe32, _ = compute_α!(Float32[0.2, -0.1], dCo32, [c1_32, c2_32], nsq32, K32, aux32, 0.5f0, 1.0f0, merit32.R)
   update_merit_cache!(merit32, nsq32, θn32, θn32, sα2_32, λe32)
   @test evaluate_merit(merit32, 1.0f0, Float32[0.2, -0.1]) isa Float32
   @test isapprox(merit32.d_n, -1.0f0; rtol=1f-5)
@@ -388,8 +388,8 @@ end
   @test _bench_merit_eval(m.merit, 1.23, C0) == 0
 
   # 3q. Frozen s_J shrinks ||θ||_H cleanly, preserves exact d_n and FD derivative, and bounds a_J
-  @test_throws AssertionError HilbertianProjectionMap(1, HPModifiedGramSchmidt(), vel_ext; τ_ref=-0.1)
-  mf = HilbertianProjectionMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5, α_max=1.0)
+  @test_throws AssertionError HilbertianProjectionMeritMap(1, HPModifiedGramSchmidt(), vel_ext; τ_ref=-0.1)
+  mf = HilbertianProjectionMeritMap(2, HPModifiedGramSchmidt(), vel_ext; λ=0.5, α_max=1.0)
   # First call with zero projected gradient leaves s_J = 0; next nonzero call freezes s_J
   update_descent_direction!(mf, dJ_kkt, [0.0, 0.0], [u1, u2], K, V_φ)
   @test mf.merit.s_J == 0.0 && mf.merit.v_ref == 0.0
@@ -421,7 +421,7 @@ end
   @test mf.merit.s_J == sJ_frozen
   @test isapprox(sqrt(dot(θ_grow, K * θ_grow)), 1.0; rtol=1e-12)
   # Positive τ_ref sets λ_cap = λ * v_ref / τ_ref when unsaturated
-  mt = HilbertianProjectionMap(1, HPModifiedGramSchmidt(), vel_ext; λ=0.5, τ_ref=0.01)
+  mt = HilbertianProjectionMeritMap(1, HPModifiedGramSchmidt(), vel_ext; λ=0.5, τ_ref=0.01)
   update_descent_direction!(mt, dJ, [0.0], [u_unit], K, V_φ)
   update_descent_direction!(mt, dJ, [1e-6], [u_unit], K, V_φ)
   @test isapprox(mt.merit.a_C, 0.5 * mt.merit.v_ref / 0.01; rtol=1e-12)
@@ -445,26 +445,26 @@ end
   pcf_dummy = MockPCF(1, φ -> (0.0, [0.0], zeros(n), [zeros(n)]))
   evo_dummy = MockEvolver(V_φ)
   φ0_dummy = zero(V_φ)
-  @test_throws AssertionError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; α_max=-0.1)
-  @test_throws AssertionError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; α_max=1.2)
-  @test_throws AssertionError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; λ=-0.5)
-  @test_throws AssertionError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_δ_dec=0.0)
-  @test_throws AssertionError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_δ_dec=1.0)
-  @test_throws AssertionError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_δ_dec=-0.5)
-  @test_throws AssertionError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_c1=-1e-4)
-  @test_throws AssertionError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_c1=1.0)
-  @test_throws AssertionError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_max_iters=0)
+  @test_throws AssertionError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; α_max=-0.1)
+  @test_throws AssertionError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; α_max=1.2)
+  @test_throws AssertionError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; λ=-0.5)
+  @test_throws AssertionError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_δ_dec=0.0)
+  @test_throws AssertionError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_δ_dec=1.0)
+  @test_throws AssertionError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_δ_dec=-0.5)
+  @test_throws AssertionError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_c1=-1e-4)
+  @test_throws AssertionError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_c1=1.0)
+  @test_throws AssertionError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; ls_max_iters=0)
   # Removed kwargs and oscillation-detection field are no longer present
-  @test !hasfield(HilbertianProjection, :has_oscillations)
+  @test !hasfield(HilbertianProjectionMerit, :has_oscillations)
   for kw in (:α_min => 0.1, :ls_enabled => false, :ls_δ_inc => 1.1, :ls_γ_max => 0.05, :ls_ξ => 0.5,
              :ls_ξ_reduce_coef => 0.1, :ls_ξ_reduce_abs_tol => 0.01,
              :has_oscillations => (args...) -> false, :os_γ_mult => 0.5)
-    @test_throws MethodError HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; NamedTuple{(kw.first,)}((kw.second,))...)
+    @test_throws MethodError HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy; NamedTuple{(kw.first,)}((kw.second,))...)
   end
-  @test_throws MethodError HilbertianProjectionMap(1, HPModifiedGramSchmidt(), vel_ext; α_min=0.1)
+  @test_throws MethodError HilbertianProjectionMeritMap(1, HPModifiedGramSchmidt(), vel_ext; α_min=0.1)
 
   # Default ls_δ_dec is 0.5 and removed params are absent
-  opt_def = HilbertianProjection(pcf_dummy, evo_dummy, vel_ext, φ0_dummy)
+  opt_def = HilbertianProjectionMerit(pcf_dummy, evo_dummy, vel_ext, φ0_dummy)
   @test !haskey(opt_def.params, :ls_enabled)
   @test !haskey(opt_def.projector.params, :α_min)
   @test opt_def.params.ls_δ_dec == 0.5
@@ -481,9 +481,9 @@ end
   for with_ad in (true, false)
     pcf = MockPCF(1, trade_fn; with_ad)
     evo = MockEvolver(V_φ; h_min=0.05)
-    opt = HilbertianProjection(pcf, evo, vel_ext, zero(V_φ);
+    opt = HilbertianProjectionMerit(pcf, evo, vel_ext, zero(V_φ);
       λ=0.5, α_max=0.5, γ=0.05, ls_enable_it=0, ls_c1=1e-4)
-    @test opt isa (with_ad ? HilbertianProjection{WithAutoDiff} : HilbertianProjection{NoAutoDiff})
+    @test opt isa (with_ad ? HilbertianProjectionMerit{WithAutoDiff} : HilbertianProjectionMerit{NoAutoDiff})
     _, st = iterate(opt)
     J_before, C_before = st.J, copy(st.C)
     merit_snap = deepcopy(opt.projector.merit)
@@ -516,7 +516,7 @@ end
     for reinit_mod in (1, 10)
       pcf = MockPCF(1, quad_fn; with_ad)
       evo = MockEvolver(V_φ; h_min=0.1, reinit_shift=(reinit_mod == 1 ? 1e-5 : 0.0))
-      opt = HilbertianProjection(pcf, evo, vel_ext, zero(V_φ);
+      opt = HilbertianProjectionMerit(pcf, evo, vel_ext, zero(V_φ);
         λ=0.5, α_max=0.5, γ=0.1, ls_δ_dec=0.5,
         ls_max_iters=15, ls_enable_it=0, reinit_mod)
       _, st = iterate(opt)
@@ -550,7 +550,7 @@ end
   for with_ad in (true, false)
     pcf = MockPCF(1, bad_fn; with_ad)
     evo = MockEvolver(V_φ; h_min=0.1)
-    opt = HilbertianProjection(pcf, evo, vel_ext, zero(V_φ);
+    opt = HilbertianProjectionMerit(pcf, evo, vel_ext, zero(V_φ);
       λ=0.5, γ=0.1, ls_δ_dec=0.5,
       ls_max_iters=3, ls_enable_it=0)
     _, st = iterate(opt)
@@ -562,11 +562,11 @@ end
   end
 
   # 4e. ls_γ_min is removed; when v_inf / v_ref = 0.01, still runs all ls_max_iters halvings
-  @test_throws MethodError HilbertianProjection(MockPCF(1, bad_fn; with_ad=true),
+  @test_throws MethodError HilbertianProjectionMerit(MockPCF(1, bad_fn; with_ad=true),
     MockEvolver(V_φ; h_min=0.1), vel_ext, zero(V_φ); ls_γ_min=0.001)
   pcf_sc = MockPCF(1, bad_fn; with_ad=true)
   evo_sc = MockEvolver(V_φ; h_min=0.1)
-  opt_sc = HilbertianProjection(pcf_sc, evo_sc, vel_ext, zero(V_φ);
+  opt_sc = HilbertianProjectionMerit(pcf_sc, evo_sc, vel_ext, zero(V_φ);
     λ=0.5, α_max=0.5, γ=0.1, ls_δ_dec=0.5, ls_max_iters=5, ls_enable_it=0)
   _, st = iterate(opt_sc)
   opt_sc.projector.merit.v_ref = 100.0 * maximum(abs, st.θ)
@@ -579,7 +579,7 @@ end
   # With skip_ls, history still logs unscaled γ while evolve! receives γ_eff
   pcf_sk = MockPCF(1, trade_fn; with_ad=false)
   evo_sk = MockEvolver(V_φ; h_min=0.05)
-  opt_sk = HilbertianProjection(pcf_sk, evo_sk, vel_ext, zero(V_φ);
+  opt_sk = HilbertianProjectionMerit(pcf_sk, evo_sk, vel_ext, zero(V_φ);
     γ=0.1, ls_enable_it=1)
   _, st = iterate(opt_sk)
   opt_sk.projector.merit.v_ref = 100.0 * maximum(abs, st.θ)
@@ -595,7 +595,7 @@ end
                                     (dot(dJ_q, φ), [0.1 + dot(dC_q, φ)], copy(dJ_q), [copy(dC_q)])
     pcf_nf = MockPCF(1, thresh_fn; with_ad=false)
     evo_nf = MockEvolver(V_φ; h_min=1.0)
-    opt_nf = HilbertianProjection(pcf_nf, evo_nf, vel_ext, zero(V_φ);
+    opt_nf = HilbertianProjectionMerit(pcf_nf, evo_nf, vel_ext, zero(V_φ);
       λ=0.5, γ=0.1, ls_δ_dec=0.5, ls_max_iters=10, ls_enable_it=0)
     _, st = iterate(opt_nf)
     _, st = iterate(opt_nf, st)
@@ -609,7 +609,7 @@ end
   for with_ad in (true, false)
     pcf_an = MockPCF(1, always_nan; with_ad)
     evo_an = MockEvolver(V_φ; h_min=1.0)
-    opt_an = HilbertianProjection(pcf_an, evo_an, vel_ext, zero(V_φ);
+    opt_an = HilbertianProjectionMerit(pcf_an, evo_an, vel_ext, zero(V_φ);
       λ=0.5, γ=0.1, ls_δ_dec=0.5, ls_max_iters=3, ls_enable_it=0)
     _, st = iterate(opt_an)
     _, st = iterate(opt_an, st)
@@ -623,7 +623,7 @@ end
   # 4g. Zero velocity accepts cleanly on ls_it == 1 without NaN
   pcf_zv = MockPCF(1, φ -> (1.0, [0.0], zeros(n), [copy(dC_q)]); with_ad=true)
   evo_zv = MockEvolver(V_φ; h_min=0.1)
-  opt_zv = HilbertianProjection(pcf_zv, evo_zv, vel_ext, zero(V_φ);
+  opt_zv = HilbertianProjectionMerit(pcf_zv, evo_zv, vel_ext, zero(V_φ);
     λ=0.5, γ=0.05, ls_enable_it=0, converged=_ -> false)
   _, st = iterate(opt_zv)
   _, st = iterate(opt_zv, st)
@@ -633,7 +633,7 @@ end
   # 4h. ls_enable_it defaults to 0; it <= ls_enable_it evolves once and skips line search, then enables at it > ls_enable_it
   pcf_def_ls = MockPCF(1, bad_fn; with_ad=false)
   evo_def_ls = MockEvolver(V_φ; h_min=0.05)
-  opt_def_ls = HilbertianProjection(pcf_def_ls, evo_def_ls, vel_ext, zero(V_φ);
+  opt_def_ls = HilbertianProjectionMerit(pcf_def_ls, evo_def_ls, vel_ext, zero(V_φ);
     γ=0.1, ls_max_iters=3)
   @test opt_def_ls.params.ls_enable_it == 0
   _, st = iterate(opt_def_ls)
@@ -642,7 +642,7 @@ end
 
   pcf_dis = MockPCF(1, bad_fn; with_ad=false)
   evo_dis = MockEvolver(V_φ; h_min=0.05)
-  opt_dis = HilbertianProjection(pcf_dis, evo_dis, vel_ext, zero(V_φ);
+  opt_dis = HilbertianProjectionMerit(pcf_dis, evo_dis, vel_ext, zero(V_φ);
     ls_enable_it=2, ls_max_iters=3, γ=0.1, converged=_ -> false)
   _, st = iterate(opt_dis)
   _, st = iterate(opt_dis, st) # it = 1 <= 2: skip line search
@@ -658,7 +658,7 @@ end
   # 4i. Unconstrained optimiser (N = 0) works end-to-end with merit line search
   pcf_u = MockPCF(0, φ -> (dot(dJ_q, φ), Float64[], copy(dJ_q), Vector{Float64}[]); with_ad=true)
   evo_u = MockEvolver(V_φ; h_min=0.1)
-  opt_u = HilbertianProjection(pcf_u, evo_u, vel_ext, zero(V_φ); γ=0.05, ls_enable_it=0)
+  opt_u = HilbertianProjectionMerit(pcf_u, evo_u, vel_ext, zero(V_φ); γ=0.05, ls_enable_it=0)
   _, st = iterate(opt_u)
   J0_u = st.J
   _, st = iterate(opt_u, st)
@@ -676,7 +676,7 @@ end
   # 4k. Averaged L2 step-norm default_hp_converged & convergence on a smooth constrained problem
   pcf_c = MockPCF(1, trade_fn; with_ad=true)
   evo_c = MockEvolver(V_φ; h_min=0.01)
-  opt_c = HilbertianProjection(pcf_c, evo_c, vel_ext, zero(V_φ); γ=0.1, maxiter=30, constraint_names=[:Vol])
+  opt_c = HilbertianProjectionMerit(pcf_c, evo_c, vel_ext, zero(V_φ); γ=0.1, maxiter=30, constraint_names=[:Vol])
   @test_throws MethodError GridapTopOpt.default_hp_converged(opt_c; J_tol=1e-3)
   @test_throws MethodError GridapTopOpt.default_hp_converged(opt_c; M_tol=1e-3)
   @test_throws MethodError GridapTopOpt.default_hp_converged(opt_c; C_tol=1e-3)
@@ -715,7 +715,7 @@ end
   end
   pcf_s = MockPCF(1, smooth_fn; with_ad=false)
   evo_s = MockEvolver(V_φ; h_min=0.5)
-  opt_s = HilbertianProjection(pcf_s, evo_s, vel_ext, φ0_smooth;
+  opt_s = HilbertianProjectionMerit(pcf_s, evo_s, vel_ext, φ0_smooth;
     γ=0.5, ls_enable_it=0, maxiter=150,
     converged=m -> GridapTopOpt.default_hp_converged(m; tol=1e-5))
   for _ in opt_s end
@@ -726,16 +726,16 @@ end
   @test isapprox(hs[:γ, hs.niter], opt_s.params.γ; rtol=1e-12) # logged γ resets to outer γ
   @test evo_s.last_γ[] < 0.01 * opt_s.params.γ               # scaled step passed to evolve! shrinks
 
-  # 4l. HilbertianProjectionLegacy smoke test (WithAutoDiff & NoAutoDiff)
+  # 4l. HilbertianProjection smoke test (WithAutoDiff & NoAutoDiff)
   leg_fn(φ) = (10.0 + dot(dJ_trade, φ), [0.8 + dot(dC_trade, φ)], copy(dJ_trade), [copy(dC_trade)])
   for with_ad in (true, false)
     pcf_leg = MockPCF(1, leg_fn; with_ad)
     evo_leg = MockEvolver(V_φ; h_min=0.05)
-    opt_leg = HilbertianProjectionLegacy(pcf_leg, evo_leg, vel_ext, zero(V_φ);
+    opt_leg = HilbertianProjection(pcf_leg, evo_leg, vel_ext, zero(V_φ);
       γ=0.05, ls_δ_inc=1.1, ls_γ_max=0.1, ls_ξ=1.0,
       ls_ξ_reduce_coef=0.0025, ls_ξ_reduce_abs_tol=0.01,
       ls_enable_it=0, os_γ_mult=0.5, maxiter=20)
-    @test opt_leg isa (with_ad ? HilbertianProjectionLegacy{WithAutoDiff} : HilbertianProjectionLegacy{NoAutoDiff})
+    @test opt_leg isa (with_ad ? HilbertianProjection{WithAutoDiff} : HilbertianProjection{NoAutoDiff})
     @test opt_leg.projector.params.α_min == 0.1
     @test !GridapTopOpt.default_hp_converged(opt_leg; J_tol=1e-2, C_tol=1e-2)
     _, st_leg = iterate(opt_leg)
@@ -769,7 +769,7 @@ end
     uhd = zero(V_φ)
     project!(vel_ext, dJ, V_φ, uhd)
     project!(vel_ext, dC, V_φ, uhd)
-    m = HilbertianProjectionMap(2, HPModifiedGramSchmidt(), vel_ext; λ=1.0)
+    m = HilbertianProjectionMeritMap(2, HPModifiedGramSchmidt(), vel_ext; λ=1.0)
     θ = update_descent_direction!(m, dJ, C0, dC, vel_ext.K, V_φ)
     vel = copy(get_free_dof_values(zero(V_φ)))
     interpolate!(FEFunction(U_reg, θ), vel, V_φ)
@@ -838,9 +838,9 @@ end
     (PDEConstrainedFunctionals(J, [Vol], state_map), WithAutoDiff),
   )
     φh = interpolate(initial_lsf(4, 0.2), V_φ)
-    opt = HilbertianProjection(pcfs, ls_evo, vel_ext, φh;
+    opt = HilbertianProjectionMerit(pcfs, ls_evo, vel_ext, φh;
       γ=0.1, ls_enable_it=0, maxiter=5)
-    @test opt isa HilbertianProjection{T_opt}
+    @test opt isa HilbertianProjectionMerit{T_opt}
     for _ in opt end
     h = get_history(opt)
     @test keys(h) == [:J, :C_1, :γ, :ΔM, :norm_dx]
@@ -858,7 +858,7 @@ end
   # Verify :ΔM (and not :M) is recorded in history, verbose output, and write_history
   pcf_hist = PDEConstrainedFunctionals(J, [Vol], state_map; analytic_dJ=dJ, analytic_dC=[dVol])
   φh_hist = interpolate(initial_lsf(4, 0.2), V_φ)
-  opt_hist = HilbertianProjection(pcf_hist, ls_evo, vel_ext, φh_hist;
+  opt_hist = HilbertianProjectionMerit(pcf_hist, ls_evo, vel_ext, φh_hist;
     γ=0.1, ls_enable_it=0, maxiter=2, verbose=true, constraint_names=[:Vol])
   mktempdir() do tmpdir
     log_path = joinpath(tmpdir, "out.log")
@@ -907,7 +907,7 @@ end
     analytic_dJ=dJr, analytic_dC=[dVolr])
   αr = 1.6 * maximum(el_Δr)
   vel_extr = VelocityExtension((p, q) -> ∫(αr^2 * ∇(p) ⋅ ∇(q) + p * q)dΩr, U_regr, V_regr)
-  opt_r = HilbertianProjection(pcfs_r, ls_evor, vel_extr, interpolate(initial_lsf(4, 0.2), V_φr);
+  opt_r = HilbertianProjectionMerit(pcfs_r, ls_evor, vel_extr, interpolate(initial_lsf(4, 0.2), V_φr);
     γ=0.1, maxiter=10, constraint_names=[:Vol])
   for _ in opt_r end
   hr = get_history(opt_r)
