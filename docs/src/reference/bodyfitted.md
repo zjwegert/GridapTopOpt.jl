@@ -5,7 +5,7 @@
     The API, expected collection keys, and internal interfaces may change in future releases.
     In addition:
     - **No automatic differentiation:** analytic shape derivatives must be provided for the objective and all constraints.
-    - **Vector velocity:** [`BodyFittedInteriorPenaltyEvolver`](@ref) advects the level-set function using a vector velocity field ``\boldsymbol{\beta}_h \in V_\beta`` normalised in the Hilbertian norm induced by [`BodyFittedVelocityExtension`](@ref).
+    - **Vector velocity:** [`BodyFittedInteriorPenaltyEvolver`](@ref) advects the level-set function using a vector velocity field ``\boldsymbol{\beta}_h \in V_\beta`` normalised by its nodal ``L^\infty`` norm.
     - **Serial remeshing only:** `GridapMmg.remesh_levelset` is currently bound only for serial `DiscreteModel`s.
 
 ## Overview and installation

@@ -76,30 +76,27 @@ level-set function advected by a **vector** velocity field `βh`:
 
 ``\\frac{\\partial\\phi}{\\partial t} + \\boldsymbol{\\beta}\\cdot\\nabla\\phi = 0.``
 
-`βh` is normalised directly by the Hilbertian norm induced by `vel_ext.biform`,
-i.e.
-``\\boldsymbol{\\beta} = \\boldsymbol{\\beta}_h / (\\epsilon + \\sqrt{b(\\boldsymbol{\\beta}_h, \\boldsymbol{\\beta}_h)})``.
+`βh` is normalised by its nodal ``L^\\infty`` norm, i.e.
+``\\boldsymbol{\\beta} = \\boldsymbol{\\beta}_h / (\\epsilon + \\|\\boldsymbol{\\beta}_h\\|_\\infty)``.
 
 Expected keys in `msh_data`: `:model`, `:V_φ`, `vel_space_key` (default `:V_β`),
 `:dM`, `:dΓg`, `:n_Γg`.
 """
-struct BodyFittedInteriorPenaltyEvolver{L<:LinearSolver,C<:AbstractBodyFittedCollection,V<:BodyFittedVelocityExtension,P<:NamedTuple} <: Evolver
+struct BodyFittedInteriorPenaltyEvolver{L<:LinearSolver,C<:AbstractBodyFittedCollection,P<:NamedTuple} <: Evolver
   ode_ls   :: L
   msh_data :: C
-  vel_ext  :: V
   params   :: P
 
   function BodyFittedInteriorPenaltyEvolver(
-    msh_data::C,
-    vel_ext::V;
+    msh_data::C;
     hmin=nothing,
     max_steps::Integer=10,
     γg::Real=0.1,
     ode_ls::L=LUSolver(),
     vel_space_key::Symbol=:V_β
-  ) where {L<:LinearSolver,C<:AbstractBodyFittedCollection,V<:BodyFittedVelocityExtension}
+  ) where {L<:LinearSolver,C<:AbstractBodyFittedCollection}
     params = (;γg,max_steps,hmin,vel_space_key)
-    new{L,C,V,typeof(params)}(ode_ls,msh_data,vel_ext,params)
+    new{L,C,typeof(params)}(ode_ls,msh_data,params)
   end
 end
 
@@ -118,11 +115,13 @@ function evolve!(s::BodyFittedInteriorPenaltyEvolver,φh,βh,γ,cache=nothing)
   ls, params = s.ode_ls, s.params
   V_φ = get_ls_space(s)
   φ = get_free_dof_values(φh)
-  hmin = _get_hmin(s)
   max_steps = params.max_steps
 
   # Weak form
-  Δt = γ * hmin
+  Δt = γ * get_min_dof_spacing(s)
+  if iszero(Δt)
+    return φ,nothing
+  end
   A, B = get_weak_form(βh,Δt,s)
 
   # Setup
@@ -152,9 +151,7 @@ function get_weak_form(βh,Δt,s::BodyFittedInteriorPenaltyEvolver)
 
   γ_stab(h) = γg * h^2
   ϵ = 1e-20
-  b = s.vel_ext.biform
-  b_val = sum(b(βh,βh))
-  v_norm = sqrt(max(zero(b_val),b_val))
+  v_norm = maximum(abs,get_free_dof_values(βh))
   β = (v -> v / (ϵ + v_norm)) ∘ βh
   β_n_Γg = abs ∘ (β.plus ⋅ n_Γg.plus)
 
@@ -234,6 +231,8 @@ function evolve_and_reinit!(
   _,reinit_cache = reinit!(get_reinitialiser(s),φh_new,reinit_cache)
   return φh_new,evo_cache,reinit_cache
 end
+
+can_defer_reinit(::BodyFittedLevelSetEvolution) = false
 
 function save_ls_state!(_buf,s::BodyFittedLevelSetEvolution,φh)
   return (φ=copy(get_free_dof_values(φh)),snap=snapshot(s.collection))

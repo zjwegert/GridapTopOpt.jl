@@ -8,9 +8,10 @@ using GridapSolvers, GridapSolvers.BlockSolvers
 
 # The formulation is based on the following paper:
 # > Zachary J. Wegert, Martin Berggren, and Vivien J. Challis (2026). "Shape calculus and automatic differentiation
-#   for multi-phase level-set topology optimisation with unfitted finite elements". arXiv:...
+#   for multi-phase level-set topology optimisation with unfitted finite elements".
 
 n = 25
+max_steps = n/5
 vf = 0.05
 α_coeff = 3
 iter_mod = 1
@@ -24,7 +25,6 @@ ref_model = refine(ref_model)
 ref_model = refine(ref_model)
 model = get_model(ref_model)
 h = minimum(get_element_diameters(model))
-max_steps = round(Int,1/h/10)
 f_Γ_D(x) = (x[1]-0.5)^2 + (x[2]-0.5)^2 <= 0.025^2
 f_Γ_N(x) = ((x[1] ≈ 0 || x[1] ≈ 1) && (0.45 <= x[2] <= 0.55 + eps())) ||
   ((x[2] ≈ 0 || x[2] ≈ 1) && (0.45 - eps() <= x[1] <= 0.55))
@@ -137,8 +137,8 @@ l((v1,v2),(φh1,φh2)) = ∫(v1+v2)dΓ_N
 
 # Optimisation functionals
 J((u1,u2),φ) = ∫(∇(u1)⋅(A1⋅∇(u1)))Ωs.dΩ1 + ∫(∇(u2)⋅(A2⋅∇(u2)))Ωs.dΩ3
-Vol_Ω1(u,φ) = ∫(1)Ωs.dΩ1
-Vol_Ω3(u,φ) = ∫(1)Ωs.dΩ3
+Vol_Ω1(u,φ) = ∫(1/vol_D)Ωs.dΩ1
+Vol_Ω3(u,φ) = ∫(1/vol_D)Ωs.dΩ3
 
 # FE operators
 state_collection = EmbeddedCollection(model,φh;compute_cut=false) do _φh
@@ -163,8 +163,8 @@ function φ_to_jc(φ)
   end
   u = state_collection.state_map(φ)
   j = state_collection.J(u,φ)
-  c1 = state_collection.C[1](u,φ)/vol_D - vf
-  c2 = state_collection.C[2](u,φ)/vol_D - vf
+  c1 = state_collection.C[1](u,φ) - vf
+  c2 = state_collection.C[2](u,φ) - vf
   return [j,c1,c2]
 end
 
@@ -183,7 +183,8 @@ a_hilb((p1,p2),(q1,q2)) = ∫(α^2*∇(p1)⋅∇(q1) + p1*q1 + α^2*∇(p2)⋅�
 vel_ext = VelocityExtension(a_hilb,U_reg,V_reg;ls=BlockDiagonalSolver([LUSolver(),LUSolver()]))
 
 # Optimiser
-optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol_Ω1,:Vol_Ω3],γ=0.1,ls_γ_max=0.1)
+optimiser = HilbertianProjectionMerit(pcfs,ls_evo,vel_ext,φh;verbose=true,constraint_names=[:Vol_Ω1,:Vol_Ω3],
+  λ=0.25,γ=0.2,maxiter=100)
 for (it,_,φh) in optimiser
   if iszero(it % iter_mod)
     uh = get_state(state_collection.state_map)
@@ -207,4 +208,3 @@ writevtk(Ω_bg,path*"Omega_$it",cellfields=[
 writevtk(Ωs.Ω1,path*"Omega1_$it",cellfields=["uh"=>uh[1]])
 writevtk(Ωs.Ω3,path*"Omega3_$it",cellfields=["uh"=>uh[2]])
 writevtk(Ωs.Γ13,path*"Gamma13_$it",cellfields=["jump"=>jump_u(uh[1],uh[2])])
-

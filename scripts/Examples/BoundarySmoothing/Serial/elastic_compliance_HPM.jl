@@ -85,8 +85,8 @@ function main(path="./results/elastic_compliance_HPM/")
   vel_ext = VelocityExtension(a_hilb,U_reg,V_reg)
 
   ## Optimiser
-  optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;
-    γ,verbose=true,constraint_names=[:Vol])
+  optimiser = HilbertianProjectionMerit(pcfs,ls_evo,vel_ext,φh;
+    γ,verbose=true,constraint_names=[:Vol], maxiter=300)
   for (it,uh,φh) in optimiser
     data = ["φ"=>φh,"H(φ)"=>(H ∘ φh),"|∇(φ)|"=>(norm ∘ ∇(φh)),"uh"=>uh]
     iszero(it % iter_mod) && writevtk(Ω,path*"out$it",cellfields=data)

@@ -83,7 +83,7 @@ function build_mmg_problem(;constrained::Bool=true)
   a_hilb(p,q) = ∫(α^2*(∇(p) ⊙ ∇(q)) + p ⋅ q)msh_data.dM
   vel_ext = BodyFittedVelocityExtension(a_hilb,msh_data)
   reiniter = BodyFittedHeatReinitialiser(msh_data)
-  evolver = BodyFittedInteriorPenaltyEvolver(msh_data,vel_ext;max_steps=1,γg=0.1)
+  evolver = BodyFittedInteriorPenaltyEvolver(msh_data;max_steps=1,γg=0.1)
   ls_evo = BodyFittedLevelSetEvolution(evolver,reiniter,msh_data)
   return msh_data, pcfs, ls_evo, vel_ext
 end

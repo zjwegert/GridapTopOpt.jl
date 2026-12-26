@@ -29,7 +29,7 @@ function main(mesh_partition,distribute,el_size,path)
   ## Parameters
   order = 1
   dom = (0,1,0,1,0,1)
-  γ = 0.1
+  γ = 1.0
   γ_reinit = 0.5
   max_steps = floor(Int,order*minimum(el_size)/10)
   tol = 1/(5order^2)/minimum(el_size)
@@ -127,9 +127,8 @@ function main(mesh_partition,distribute,el_size,path)
   )
 
   ## Optimiser
-  ls_enabled=false # Setting to true will use a line search instead of oscillation detection
-  optimiser = HilbertianProjection(pcfs,ls_evo,vel_ext,φh;γ,ls_enabled,α_min=0.7,
-    ls_γ_max=0.05,verbose=i_am_main(ranks),constraint_names=[:Vol,:UΓ_out])
+  optimiser = HilbertianProjectionMerit(pcfs,ls_evo,vel_ext,φh;γ,
+    verbose=i_am_main(ranks),constraint_names=[:Vol,:UΓ_out])
   for (it, uh, φh) in optimiser
     data = ["φ"=>φh,"H(φ)"=>(H ∘ φh),"|∇(φ)|"=>(norm ∘ ∇(φh)),"uh"=>uh]
     iszero(it % iter_mod) && writevtk(Ω,path*"out$it",cellfields=data)

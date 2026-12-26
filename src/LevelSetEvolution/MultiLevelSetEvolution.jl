@@ -40,31 +40,50 @@ function evolve!(s::MultiLevelSetEvolution,φ::AbstractVector,dφ::AbstractVecto
   evolve!(s,φh,dφh,args...)
 end
 
+# Scale γᵢ = γ(||vᵢ||_∞/v_max) with v_max = max_j(||vⱼ||_∞). Ensures that inside each
+# evolver, every level set advances with the same pseudo-time τ = γh/v_max.
+function _scaled_γ(dφh,γ)
+  N = length(dφh)
+  v_norms = map(i -> maximum(abs,get_free_dof_values(dφh[i])),1:N)
+  v_max = maximum(v_norms)
+  T = float(promote_type(typeof(γ),typeof(v_max)))
+  if iszero(v_max)
+    return fill(zero(T),N)
+  end
+  return map(vn -> T(γ)*(T(vn)/T(v_max)),v_norms)
+end
+
 function evolve!(s::MultiLevelSetEvolution,φ::AbstractVector,dφ::AbstractVector,γ,::Nothing)
   φh = FEFunction(s.mf_space,φ)
   dφh = FEFunction(s.mf_space,dφ)
-  evolve!(s,φh,dφh,γ,[nothing for _ in 1:length(φh)])
+  evolve!(s,φh,dφh,γ)
 end
 
 function evolve!(s::MultiLevelSetEvolution,φh,dφh,γ,::Nothing)
-  evolve!(s,φh,dφh,γ,[nothing for _ in 1:length(φh)])
+  evolve!(s,φh,dφh,γ)
 end
 
 function evolve!(s::MultiLevelSetEvolution{SeparateCache},φh,dφh,γ)
   evolvers = get_evolver(s)
   N = length(φh)
   @check N == length(evolvers) "Number of level-set functions and evolvers must be the same"
+  γs = _scaled_γ(dφh,γ)
   map(1:N) do i
-    evolve!(evolvers[i],φh[i],dφh[i],γ)
+    evolve!(evolvers[i],φh[i],dφh[i],γs[i])
   end |> tuple_of_arrays
 end
 
 function evolve!(s::MultiLevelSetEvolution{ReuseCache},φh,dφh,γ)
   evolvers = get_evolver(s)
   N = length(φh)
-  φ1, cache1 = evolve!(evolvers[1],φh[1],dφh[1],γ,cache[1])
+  @check N == length(evolvers) "Number of level-set functions and evolvers must be the same"
+  γs = _scaled_γ(dφh,γ)
+  φ1, cache1 = evolve!(evolvers[1],φh[1],dφh[1],γs[1])
+  if N == 1
+    return [φ1], [cache1]
+  end
   φi, cachei = map(2:N) do i
-    evolve!(evolvers[i],φh[i],dφh[i],γ,cache1)
+    evolve!(evolvers[i],φh[i],dφh[i],γs[i],cache1)
   end |> tuple_of_arrays
   return vcat([φ1],φi), vcat([cache1],cachei)
 end
@@ -72,8 +91,10 @@ end
 function evolve!(s::MultiLevelSetEvolution,φh,dφh,γ,cache)
   evolvers = get_evolver(s)
   N = length(φh)
+  @check N == length(evolvers) "Number of level-set functions and evolvers must be the same"
+  γs = _scaled_γ(dφh,γ)
   map(1:N) do i
-    evolve!(evolvers[i],φh[i],dφh[i],γ,cache[i])
+    evolve!(evolvers[i],φh[i],dφh[i],γs[i],cache[i])
   end |> tuple_of_arrays
 end
 

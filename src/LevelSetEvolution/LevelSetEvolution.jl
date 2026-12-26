@@ -47,6 +47,16 @@ function evolve_and_reinit!(
 end
 
 """
+    can_defer_reinit(s::AbstractLevelSetEvolution)
+
+Return `true` if reinitialisation can be deferred until after line-search step
+acceptance (fixed-mesh evolvers), or `false` if reinitialisation must happen on
+every trial step inside [`evolve_and_reinit!`](@ref) (e.g. body-fitted
+remeshing).
+"""
+can_defer_reinit(::AbstractLevelSetEvolution) = true
+
+"""
     save_ls_state!(buf,s::AbstractLevelSetEvolution,φh)
 
 Snapshot the level-set state (and underlying mesh collection, if dynamic) prior

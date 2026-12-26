@@ -131,6 +131,7 @@ struct NoAutoDiff end
 
 A Hilbertian projection method as described by Wegert et al., 2023
 ([link](https://doi.org/10.1007/s00158-023-03663-0)).
+See [`HilbertianProjectionMerit`](@ref) for the merit-function variant.
 
 # Parameters
 
@@ -165,12 +166,12 @@ struct HilbertianProjection{A} <: Optimiser
         λ=0.5, α_min=0.1, α_max=1.0, γ=0.1, reinit_mod = 1,
         ls_enabled = true, ls_max_iters = 10, ls_δ_inc = 1.1, ls_δ_dec = 0.7,
         ls_ξ = 1, ls_ξ_reduce_coef = 0.0025, ls_ξ_reduce_abs_tol = 0.01,
-        ls_γ_min = 0.001, ls_γ_max = 0.1,
+        ls_γ_min = 0.001, ls_γ_max = 0.1, ls_enable_it = 1,
         maxiter = 1000, verbose=false, constraint_names = map(i -> Symbol("C_\$i"),1:N),
         converged::Function = default_hp_converged, debug = false,
         has_oscillations::Function = (ls_enabled ? (args...)->false : default_has_oscillations),
         os_γ_mult = 0.5
-    ) where N
+      ) where N
 
   Create an instance of `HilbertianProjection` with several adjustable defaults
   including the orthogonalisation method. By default the later is [`HPModifiedGramSchmidt`](@ref).
@@ -190,11 +191,11 @@ struct HilbertianProjection{A} <: Optimiser
   - `verbose=false`: Verbosity flag.
   - `constraint_names = map(i -> Symbol("C_\$i"),1:N)`: Constraint names for history output.
   - `converged::Function = default_hp_converged`: Convergence criteria.
-  - `has_oscillations::Function = (ls_enabled ? (args...)->false : default_has_oscillations`:
-    By default this is disabled when a line search in enabled.
+  - `has_oscillations::Function = (ls_enabled ? (args...)->false : default_has_oscillations)`:
+    By default this is disabled when a line search is enabled.
   - `os_γ_mult = 0.5`: Decrease multiplier for `γ` when `has_oscillations` returns true
   - `debug = false`: Debug flag.
-  - `α_min ∈ [0,1] = 0.1`: Controls lower bound on on the projected objective descent coefficent.
+  - `α_min ∈ [0,1] = 0.1`: Controls lower bound on the projected objective descent coefficent.
     `α_min = 1` ignores the objective function and instead solves a constraint satisfaction problem.
   - `α_max ∈ [0,1] = 1.0`: Controls the upper bound on the projected objective descent coeffient.
     Typically this shouldn't change unless wanting to approach the optimum 'slower'.
@@ -226,7 +227,7 @@ struct HilbertianProjection{A} <: Optimiser
 
       This can be set to always be enfored by taking `ls_ξ = 0.0025` and `ls_ξ_reduce_coef = 0.1`.
   """
-    function HilbertianProjection(
+  function HilbertianProjection(
     problem    :: AbstractPDEConstrainedFunctionals{N},
     ls_evolver :: AbstractLevelSetEvolution,
     vel_ext    :: AbstractVelocityExtension,
@@ -496,7 +497,7 @@ function debug_print(orthog,dV,dC,dC_orthog,K,P,nullity,debug_code,debug)
       end
     end
     mul!(P,K,dV)
-    proj_norm = maximum(map(dCi -> dot(dCi,P),dC_orthog))
+    proj_norm = isempty(dC_orthog) ? zero(eltype(P)) : maximum(dCi -> dot(dCi,P),dC_orthog)
     if i_am_main(local_views(P))
       println("  ↱----------------------------------------------------------↰")
       print("                   ")

@@ -82,13 +82,12 @@ end
 
 function evolve!(s::CutFEMEvolver,φh,velh,γ)
   ls, V_φ, assem, params = s.ode_ls, s.space, s.assembler, s.params
-  hmin, max_steps, correct_ls, uhd = params.hmin, params.max_steps, params.correct_ls, params.uhd
+  max_steps, correct_ls, uhd = params.max_steps, params.correct_ls, params.uhd
   correct_ls_tol = params.correct_ls_tol
   V_φ = get_ls_space(s)
 
   # Weak form
-  Δt = γ*hmin
-  tF = Δt*max_steps
+  Δt = γ*get_min_dof_spacing(s)
   φ_tmp = copy(get_free_dof_values(φh))
   # check_consistent!(φ_tmp)
   φh_tmp = FEFunction(V_φ,φ_tmp)
@@ -101,12 +100,12 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ)
   ns = numerical_setup(symbolic_setup(ls,K),K)
 
   # March
-  ti = 0.0
-  while ti <= tF - Gridap.ODEs.ε
-    solve!(φ,ns,b)
-    check_consistent!(φ)
-    assemble_vector!(v -> B(v,φh) - A(uhd,v),b,assem,V_φ)
-    ti += Δt
+  if !iszero(Δt)
+    for _ in 1:max_steps
+      solve!(φ,ns,b)
+      check_consistent!(φ)
+      assemble_vector!(v -> B(v,φh) - A(uhd,v),b,assem,V_φ)
+    end
   end
 
   correct_ls && correct_ls!(φh;tol=correct_ls_tol)
@@ -116,13 +115,16 @@ end
 
 function evolve!(s::CutFEMEvolver,φh,velh,γ,cache)
   V_φ, assem, params = s.space, s.assembler, s.params
-  hmin, max_steps, correct_ls, uhd = params.hmin, params.max_steps, params.correct_ls, params.uhd
+  max_steps, correct_ls, uhd = params.max_steps, params.correct_ls, params.uhd
   correct_ls_tol = params.correct_ls_tol
   op, ns, φh_tmp = cache
 
   # Weak form
-  Δt = γ*hmin
-  tF = Δt*max_steps
+  Δt = γ*get_min_dof_spacing(s)
+  if iszero(Δt)
+    correct_ls && correct_ls!(φh;tol=correct_ls_tol)
+    return get_free_dof_values(φh), cache
+  end
   copyto!(get_free_dof_values(φh_tmp),get_free_dof_values(φh))
   # check_consistent!(get_free_dof_values(φh_tmp))
   A, B = get_weak_form(φh_tmp,velh,Δt,s)
@@ -135,12 +137,10 @@ function evolve!(s::CutFEMEvolver,φh,velh,γ,cache)
   numerical_setup!(ns,K)
 
   # March
-  ti = 0.0
-  while ti <= tF - Gridap.ODEs.ε
+  for _ in 1:max_steps
     solve!(φ,ns,b)
     check_consistent!(φ)
     assemble_vector!(v -> B(v,φh) - A(uhd,v),b,assem,V_φ)
-    ti += Δt
   end
   correct_ls && correct_ls!(φh;tol=correct_ls_tol)
   return get_free_dof_values(φh), cache

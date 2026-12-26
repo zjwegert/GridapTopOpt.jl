@@ -133,7 +133,7 @@ function make_mock_problem(;constrained::Bool=true,sizes=[8,12,10,14],xcs=[0.5,0
   a_hilb(p,q) = ∫(α^2*(∇(p) ⊙ ∇(q)) + p ⋅ q)col.dM
   vel_ext = BodyFittedVelocityExtension(a_hilb,col)
   reiniter = BodyFittedHeatReinitialiser(col)
-  evolver = BodyFittedInteriorPenaltyEvolver(col,vel_ext;max_steps=1,γg=0.1)
+  evolver = BodyFittedInteriorPenaltyEvolver(col;max_steps=1,γg=0.1)
   ls_evo = BodyFittedLevelSetEvolution(evolver,reiniter)
   return col, state_map, pcfs, ls_evo, vel_ext
 end
@@ -217,18 +217,17 @@ end
 end
 
 @testset "BodyFittedInteriorPenaltyEvolver" begin
-  col, _, _, ls_evo, vel_ext = make_mock_problem()
-  @test_throws MethodError BodyFittedInteriorPenaltyEvolver(col)
+  col, _, _, ls_evo, _ = make_mock_problem()
 
-  evo = BodyFittedInteriorPenaltyEvolver(col,vel_ext;max_steps=2,γg=0.1)
-  evo_h = BodyFittedInteriorPenaltyEvolver(col,vel_ext;hmin=0.05,max_steps=1)
+  evo = BodyFittedInteriorPenaltyEvolver(col;max_steps=2,γg=0.1)
+  evo_h = BodyFittedInteriorPenaltyEvolver(col;hmin=0.05,max_steps=1)
   @test GridapTopOpt.get_ls_space(evo) === col.V_φ
   @test GridapTopOpt.get_vel_space(evo) === col.V_β
   @test GridapTopOpt.get_ls_space(evo) !== GridapTopOpt.get_vel_space(evo)
   @test GridapTopOpt.get_min_dof_spacing(evo_h) ≈ 0.05
   @test GridapTopOpt.get_min_dof_spacing(evo) > 0
 
-  # H-norm normalisation is scale-invariant
+  # L∞-norm normalisation is scale-invariant
   β1 = interpolate(x -> VectorValue(x[1] + 0.2, -x[2]),col.V_β)
   β2 = interpolate(x -> 7.5 * VectorValue(x[1] + 0.2, -x[2]),col.V_β)
   φ1 = zero(col.V_φ); reinit!(ls_evo,φ1)
@@ -366,6 +365,42 @@ end
   opt_hp0 = HilbertianProjection(pcfs,ls_evo,vel_ext,zero(col.V_φ);
     γ=0.1,ls_enabled=false,maxiter=2)
   for (it,uh,φh) in opt_hp0
+    @test get_triangulation(uh) === col.Ω_in
+  end
+
+  # HilbertianProjectionMerit constrained (N = 1) with mesh sizes growing and shrinking
+  col, _, pcfs, ls_evo, vel_ext = make_mock_problem(;constrained=true)
+  opt_hpm = HilbertianProjectionMerit(pcfs,ls_evo,vel_ext,zero(col.V_φ);
+    γ=0.1,ls_enable_it=10,maxiter=3,constraint_names=[:Vol])
+  @test opt_hpm isa HilbertianProjectionMerit{GridapTopOpt.NoAutoDiff}
+  dofs_hpm = Int[]
+  for (it,uh,φh) in opt_hpm
+    push!(dofs_hpm,length(get_free_dof_values(φh)))
+    @test length(get_free_dof_values(φh)) == num_free_dofs(col.V_φ)
+    @test get_triangulation(uh) === col.Ω_in
+  end
+  @test dofs_hpm == [81,169,121,225]
+
+  # HilbertianProjectionMerit backtracking & lazy vel_ext rebuild
+  col, _, pcfs, ls_evo, vel_ext = make_mock_problem(;constrained=true,sizes=[8,12,10,14],xcs=[0.5,0.40,0.55,0.60])
+  opt_hpm_ls = HilbertianProjectionMerit(pcfs,ls_evo,vel_ext,zero(col.V_φ);
+    γ=0.5,ls_δ_dec=0.5,ls_max_iters=3,ls_enable_it=0,maxiter=1,constraint_names=[:Vol])
+  _, state0 = iterate(opt_hpm_ls)
+  ve0 = vel_ext.vel_ext
+  m0 = col.model
+  vars1, state1 = iterate(opt_hpm_ls,state0)
+  _, uh1, φh1 = vars1
+  @test col.model !== m0
+  @test vel_ext.vel_ext !== ve0
+  @test uh1 === get_state(pcfs)
+  @test get_triangulation(uh1) === col.Ω_in
+  @test length(get_free_dof_values(φh1)) == num_free_dofs(col.V_φ)
+
+  # HilbertianProjectionMerit unconstrained (N = 0)
+  col, _, pcfs, ls_evo, vel_ext = make_mock_problem(;constrained=false)
+  opt_hpm0 = HilbertianProjectionMerit(pcfs,ls_evo,vel_ext,zero(col.V_φ);
+    γ=0.1,ls_enable_it=10,maxiter=2)
+  for (it,uh,φh) in opt_hpm0
     @test get_triangulation(uh) === col.Ω_in
   end
 
